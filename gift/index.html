@@ -164,10 +164,22 @@ input.t,select.t,textarea.t{width:100%;padding:12px;border:1px solid #cfd8d3;bor
    takes no card: the order goes to the tracker and the office, and the
    invoice follows by email.
 
-   DEAL_END is when the 12-for-11 price stops being offered (the end of
-   Cyber Monday, Central time). After it the page still sells certificates
-   and a year at the normal price. */
-var DEAL = { key: 'gift2026', name: 'Cyber Monday', end: '2026-12-01T06:00:00Z', endText: 'Monday, November 30', months: 12, payFor: 11 };
+   ONE PAGE PER DEAL. Jesse: "add a gift/week1 or something like that so
+   each gift can be live all month." Every deal in DEALS has its own
+   address, /gift/<name>/, which stays up after newer ones are added.
+   /gift/ itself shows CURRENT. The pages are copies of this one file
+   (python3 tools/gift-pages.py makes them); which deal a page shows is
+   read from its address.
+     end      when the deal price stops (midnight Central = 06:00Z next day).
+              After it the page still sells certificates and a year at the
+              normal price.
+     months / payFor   12 and 11 = "12 months, pay for 11". */
+var DEALS = {
+  week1: { key: 'gift-week1', name: 'Cyber Monday', tag: 'CYBER MONDAY', end: '2027-01-01T06:00:00Z', endText: 'December 31', months: 12, payFor: 11,
+           hero: '/email/gift-2026.jpg', heroAlt: 'The gift of a clean yard. Cyber Monday: 12 months of scooping, pay for 11. Gift certificates from $75.' }
+};
+var CURRENT = 'week1';
+var DEAL = (function(){ var m = location.pathname.match(/\/gift\/([a-z0-9-]+)\/?/); return (m && DEALS[m[1]]) || DEALS[CURRENT]; })();
 var CRM = 'https://script.google.com/macros/s/AKfycbzyQ1guq2GPodjaO0fM-qeO5tez3irnCqYPZpUKnc5Ine3x4DhVhZz5WNcDmZgJzdEsKg/exec';
 var g = { kind: 'year', dogs: '1', freq: 'weekly', amt: '75', who: 'gift' }, gSent = false;
 function $(id){ return document.getElementById(id); }
@@ -209,7 +221,7 @@ function gCalc(){
     '<div class="row"><span>12 months of ' + plan + ' service, ' + g.dogs + ' dog' + (g.dogs === '1' ? '' : 's') + '</span><span>' + (o.deal ? '<s>' + money(o.normal) + '</s>' : money(o.monthly) + '/mo') + '</span></div>' +
     (o.deal ? '<div class="row"><span>12th month free</span><span>&minus;' + money(o.save) + '</span></div>' : '') +
     '<div class="row"><span>Initial clean fee</span><span><s>$40</s> waived</span></div>' +
-    '<div class="note">' + (o.deal ? 'That is ' + money(o.monthly) + ' a month, paid for 11 months instead of 12.' : 'The ' + DEAL.name + ' price has ended; this is the regular yearly price.') + ' One payment, by emailed invoice.</div>';
+    '<div class="note">' + (o.deal ? 'That is ' + money(o.monthly) + ' a month, paid for ' + DEAL.payFor + ' months instead of ' + DEAL.months + '.' : 'The ' + DEAL.name + ' price has ended; this is the regular yearly price.') + ' One payment, by emailed invoice.</div>';
   $('g-err').textContent = '';
 }
 function gWho(){
@@ -219,11 +231,13 @@ function gWho(){
 function gDead(){
   var on = dealOn(), d = $('dead');
   d.className = 'dead' + (on ? '' : ' over');
-  d.innerHTML = on ? '&#9200; ' + DEAL.name + ' price: order by midnight ' + DEAL.endText : 'The ' + DEAL.name + ' price has ended. Gift certificates and yearly service are still available below.';
+  var hero = document.querySelector('img.hero'); if (hero && DEAL.hero){ if (hero.getAttribute('src') !== DEAL.hero) hero.setAttribute('src', DEAL.hero); hero.setAttribute('alt', DEAL.heroAlt || ''); }
+  $('year-tag').textContent = DEAL.tag || DEAL.name.toUpperCase();
+  d.innerHTML = on ? '&#9200; ' + DEAL.name + ' price: good through ' + DEAL.endText : 'The ' + DEAL.name + ' price has ended. Gift certificates and yearly service are still available below.';
   $('year-tag').style.display = on ? '' : 'none';
   $('pk-year').querySelector('b').textContent = on ? 'A full year of scooping: 12 months, pay for 11' : 'A full year of scooping, paid up front';
   $('pk-year').querySelector('span:last-child').textContent = on ? 'The 12th month is free, and the $40 initial clean fee is waived. Price locked for the year.' : 'The $40 initial clean fee is waived and the price is locked for the year.';
-  $('fine-deal').textContent = on ? 'The 12-months-for-11 price is for orders sent by midnight ' + DEAL.endText + ', paid in one payment. It cannot be combined with other discounts.' : 'A year paid up front is one payment and cannot be combined with other discounts.';
+  $('fine-deal').textContent = on ? 'The ' + DEAL.months + '-months-for-' + DEAL.payFor + ' price is for orders sent by midnight ' + DEAL.endText + ', paid in one payment. It cannot be combined with other discounts.' : 'A year paid up front is one payment and cannot be combined with other discounts.';
 }
 function gSend(){
   if (gSent) return;

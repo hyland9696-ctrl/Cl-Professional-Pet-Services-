@@ -7,7 +7,7 @@ const { ok, done } = reporter();
 
 (async () => {
   const b = await launch();
-  const open = async (when) => {
+  const open = async (when, path) => {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 } }), p = await ctx.newPage();
     const errs = []; p.on('pageerror', e => errs.push(e.message));
     await p.clock.install({ time: new Date(when) });
@@ -15,7 +15,7 @@ const { ok, done } = reporter();
     stubNetwork(p, {});
     await p.route('**/script.google.com/**', r => { let body = {}; try { body = JSON.parse(r.request().postData() || '{}'); } catch (e) {} if (body.lead) posts.push(body.lead); return fail ? r.abort() : r.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true }) }); });
     await p.route('**/formsubmit.co/**', r => { try { mails.push(JSON.parse(r.request().postData() || '{}')); } catch (e) {} r.fulfill({ contentType: 'application/json', body: '{"success":"true"}' }); });
-    await p.goto(ORIGIN + '/gift/?utm_source=email&utm_campaign=gift2026'); await p.waitForTimeout(700);
+    await p.goto(ORIGIN + (path || '/gift/week1/') + '?utm_source=email&utm_campaign=gift-week1'); await p.waitForTimeout(700);
     return { ctx, p, errs, posts, mails, setFail: v => { fail = v; } };
   };
   const sum = async (p) => (await p.textContent('#g-sum')).replace(/\s+/g, ' ');
@@ -23,7 +23,7 @@ const { ok, done } = reporter();
   /* ---- during the deal: Sunday before Cyber Monday ---- */
   {
     const { ctx, p, errs, posts, mails, setFail } = await open('2026-11-29T18:00:00Z');
-    ok('the flyer is the top of the page and the deadline is stated', (await p.getAttribute('img.hero', 'src')) === '/email/gift-2026.jpg' && /order by midnight Monday, November 30/.test(await p.textContent('#dead')));
+    ok('the flyer is the top of the page and the deadline is stated', (await p.getAttribute('img.hero', 'src')) === '/email/gift-2026.jpg' && /Cyber Monday price: good through December 31/.test(await p.textContent('#dead')));
     ok('no price until there is a ZIP', /Enter the yard’s ZIP code/.test(await sum(p)));
     await p.fill('#g-zip', '63376'); await p.waitForTimeout(200);
     ok('1 dog weekly in St. Peters: $85 a month, so 11 months is $935 against $1,020, the 12th month free and the initial clean waived', /\$935 for the year/.test(await sum(p)) && /\$1,020/.test(await sum(p)) && /12th month free\s*−\$85/.test(await sum(p)) && /\$40\s*waived/.test(await sum(p)), await sum(p));
@@ -49,7 +49,7 @@ const { ok, done } = reporter();
     const L = posts[0];
     ok('the order is one card for the yard: the person being serviced, the address, the plan and the monthly price with the prepaid total', posts.length === 1 && L.type === 'ACTIVATE' && L.name === 'Grandma Jo (gift from Sam Buyer)' && L.address === '12 Elm St, St. Peters' && L.zip === '63376' && L.dogs === '1' && L.service === 'weekly' && L.price === '$85/mo, weekly service, prepaid $935 for 12 months' && L.phone === '6363750199' && L.email === 'sam@gmail.com', JSON.stringify(L));
     ok('the notes say what to do: a gift order, what was bought, who pays, where the invoice goes', /^GIFT ORDER \(Cyber Monday\): a year of weekly service: pay \$935 for 12 months \(\$85\/mo, 12th month free, normally \$1,020\), initial clean waived\. It is a gift for Grandma Jo\. Buyer: Sam Buyer\. Send the invoice to sam@gmail\.com\. Note: Start after Christmas$/.test(L.notes), L.notes);
-    ok('it is marked as accepted, initial clean waived, from the email campaign; and never sets a status itself', /\[SRC:email\]/.test(L.crmnotes) && /\[CAMP:gift2026\]/.test(L.crmnotes) && /\[IC:w\]/.test(L.crmnotes) && /\[QA:a\]/.test(L.crmnotes) && L.status === undefined && /^g[a-z0-9]{6,}$/.test(L.id), L.crmnotes);
+    ok('it is marked as accepted, initial clean waived, from the email campaign; and never sets a status itself', /\[SRC:email\]/.test(L.crmnotes) && /\[CAMP:gift-week1\]/.test(L.crmnotes) && /\[IC:w\]/.test(L.crmnotes) && /\[QA:a\]/.test(L.crmnotes) && L.status === undefined && /^g[a-z0-9]{6,}$/.test(L.id), L.crmnotes);
     ok('the office gets a copy by email with the invoice amount; the buyer is not sent anything from this page', mails.length >= 1 && /GIFT ORDER: Sam Buyer, a year of weekly/.test(mails[mails.length - 1]._subject) && mails[mails.length - 1].Invoice_Amount === '$935' && mails.every(m => !m._autoresponse), JSON.stringify(mails[mails.length - 1]));
     const th = (await p.textContent('#thanks')).replace(/\s+/g, ' ');
     ok('the thank-you says what happens next: invoice within a business day, gift card once paid', await p.isVisible('#thanks') && !(await p.isVisible('#order')) && /Thank you, Sam\. We have your order for a year of weekly service\./.test(th) && /email your invoice within one business day/.test(th) && /gift card to hand over/.test(th), th);
@@ -68,11 +68,23 @@ const { ok, done } = reporter();
     await ctx.close();
   }
 
-  /* ---- Tuesday: the deal is over, the page says so and charges the full year ---- */
+  /* ---- the deal stays live all month, at its own address and at /gift/ ---- */
   {
-    const { ctx, p, posts } = await open('2026-12-01T15:00:00Z');
+    const fs = require('fs'), path = require('path'), root = path.join(__dirname, '..', 'gift');
+    ok('each deal has its own address, a plain copy of the one page', fs.readFileSync(path.join(root, 'week1', 'index.html'), 'utf8') === fs.readFileSync(path.join(root, 'index.html'), 'utf8'));
+    for (const where of ['/gift/week1/', '/gift/']){
+      const { ctx, p } = await open('2026-12-20T18:00:00Z', where);
+      await p.fill('#g-zip', '63376'); await p.waitForTimeout(200);
+      ok(where + ' on December 20 still gives the 12-for-11 price', /\$935 for the year/.test(await sum(p)) && /good through December 31/.test(await p.textContent('#dead')) && (await p.textContent('#year-tag')) === 'CYBER MONDAY', await sum(p));
+      await ctx.close();
+    }
+  }
+
+  /* ---- January: the deal is over, the page says so and charges the full year ---- */
+  {
+    const { ctx, p, posts } = await open('2027-01-02T15:00:00Z', '/gift/');
     await p.fill('#g-zip', '63376'); await p.waitForTimeout(200);
-    ok('after midnight Monday the 12-for-11 price is gone: the banner says ended and the year is twelve months', /Cyber Monday price has ended/.test(await p.textContent('#dead')) && /\$1,020 for the year/.test(await sum(p)) && !/12th month free/.test(await sum(p)) && !/pay for 11/.test(await p.textContent('#pk-year')), await sum(p));
+    ok('after December 31 the 12-for-11 price is gone: the banner says ended and the year is twelve months', /Cyber Monday price has ended/.test(await p.textContent('#dead')) && /\$1,020 for the year/.test(await sum(p)) && !/12th month free/.test(await sum(p)) && !/pay for 11/.test(await p.textContent('#pk-year')), await sum(p));
     await p.click('#g-who [data-v="me"]'); await p.fill('#g-addr', '5 Oak St'); await p.fill('#g-name', 'Late Larry'); await p.fill('#g-phone', '6363750188'); await p.fill('#g-email', 'larry@gmail.com');
     await p.click('#g-go'); await p.waitForTimeout(800);
     ok('an order then is filed at the full price, for their own yard, with no deal named', posts.length === 1 && posts[0].name === 'Late Larry' && /prepaid \$1,020 for 12 months/.test(posts[0].price) && /^GIFT ORDER \(gift page\)/.test(posts[0].notes) && /their own yard/.test(posts[0].notes) && !/12th month free/.test(posts[0].notes), JSON.stringify(posts[0]));
