@@ -58,6 +58,7 @@ var CLPPS_PRICING = {
     { date: '2026-09-08', what: 'Monthly (once-a-month) plan retired' },
     { date: '2026-09-09', what: '$40 initial clean waived for new recurring customers' },
     { date: '2026-11-19', what: '$40 initial clean charged again (waiver ended)' },
+    { date: '2026-11-29', what: 'Crystal City (63019) moved from Core to Value' },
     { date: '2026-10-13', what: 'Franklin County towns moved to Value' },
     { date: '2026-10-21', what: 'Illinois priced off the table; 128 ZIPs placed in tiers' },
     { date: '2026-10-21', what: 'Lincoln County moved onto the income data (Troy to Standard)' },
@@ -154,7 +155,7 @@ var CLPPS_PRICING = {
     // Jefferson County - the I-55 and Highway 30 corridors by income
     '63012':'Standard',  // Barnhart             $96,099
     '63052':'Standard',  // Imperial             $92,922
-    '63019':'Core',      // Crystal City         $72,569
+    '63019':'Value',     // Crystal City         $72,569; Corey 2026-11-29: Value, by area income
     '63048':'Core',      // Herculaneum          est. ~$70k
     '63070':'Core',      // Pevely               $65,211
     '63051':'Core',      // House Springs        $79,940
