@@ -45,6 +45,30 @@ def stamp_of(name):
     return hashlib.md5((ROOT / name).read_bytes()).hexdigest()[:8]
 
 
+BUILD_RE = re.compile(r"var BUILD = '([0-9a-f]{8})';")
+
+
+def stamp_tracker(check):
+    """The tracker carries its own version: eight hex characters of its
+    content (with the stamp itself blanked), written into the page and into
+    hq-8k3v51/version.json. The open page compares the two after every
+    refresh and offers a reload when a newer one has been published."""
+    page = ROOT / 'hq-8k3v51' / 'index.html'
+    vfile = ROOT / 'hq-8k3v51' / 'version.json'
+    text = page.read_text(encoding='utf-8')
+    if not BUILD_RE.search(text):
+        return None
+    blank = BUILD_RE.sub("var BUILD = '00000000';", text)
+    build = hashlib.md5(blank.encode('utf-8')).hexdigest()[:8]
+    want_page = BUILD_RE.sub("var BUILD = '%s';" % build, text)
+    want_json = '{"build":"%s"}\n' % build
+    stale = want_page != text or not vfile.exists() or vfile.read_text() != want_json
+    if stale and not check:
+        page.write_text(want_page, encoding='utf-8')
+        vfile.write_text(want_json)
+    return (build, stale)
+
+
 def main():
     check = '--check' in sys.argv
     stamps = {name: stamp_of(name) for name in ASSETS}
@@ -73,6 +97,9 @@ def main():
             page.write_text(after, encoding='utf-8')
             changed.append(str(rel))
 
+    tb = stamp_tracker(check)
+    if tb and tb[1]:
+        (stale if check else changed).append('hq-8k3v51/index.html (tracker build %s)' % tb[0])
     for name in ASSETS:
         print('  %-16s v=%s' % (name, stamps[name]))
     print('%d script tags across the site' % refs)

@@ -571,6 +571,7 @@
 </div>
 
 <div class="toast" id="toast"></div>
+<div id="newBuild" style="display:none;position:fixed;left:0;right:0;top:0;z-index:90;background:#B3261E;color:#fff;padding:10px 14px;font-size:14px;font-weight:700;text-align:center;box-shadow:0 2px 10px rgba(0,0,0,.3);">The tracker has been updated. <button onclick="location.reload()" style="margin-left:8px;background:#fff;color:#B3261E;border:none;border-radius:20px;padding:7px 14px;font-size:13.5px;font-weight:800;font-family:inherit;cursor:pointer;">Tap to load the new version</button></div>
 
 <script src="/pricing.js?v=b9961242"></script>
 <script src="/contact-check.js?v=b4a5b7a1"></script>
@@ -705,7 +706,22 @@ function numbersOpen(){
   var n = document.getElementById('numbers');
   return !!n && n.style.display !== 'none';
 }
+/* IS THIS PAGE THE LATEST ONE? The Refresh button fetches the list again, not
+   the page, so a tracker left open kept running yesterday's code and a fix
+   that was already live looked as if it had not worked. BUILD is stamped
+   into this file and into version.json by tools/stamp-assets.py; when the
+   two differ, a bar across the top offers the reload. */
+var BUILD = '97afb9e6';
+function checkBuild(){
+  try {
+    fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(d){ var bar = document.getElementById('newBuild'); if (bar && d && d.build && /^[0-9a-f]{8}$/.test(d.build)) bar.style.display = d.build !== BUILD ? 'block' : 'none'; })
+      .catch(function(){});
+  } catch (e) {}
+}
+try { document.addEventListener('visibilitychange', function(){ if (!document.hidden) checkBuild(); }); } catch (e) {}
 function loadLeads(showToast, cb, isRetry, daysWanted){
+  checkBuild();
   var days = daysWanted || (numbersOpen() ? TRAFFIC_DAYS_FULL : TRAFFIC_DAYS);
   if (!isRetry){
     loadLocal();
