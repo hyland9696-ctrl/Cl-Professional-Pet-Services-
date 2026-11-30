@@ -171,4 +171,13 @@ ok('a ZIP outside our route prefixes is out of area', inArea('33101') === false)
   ok('the office price sheet shows the same prices and the same ZIP tiers as the price list (run tools/pricing-sheet.py after a change)', bad.length === 0, bad.join(' | '));
   ok('Crystal City is in the Value tier', tier('63019') === 'Value' && quote({ zip: '63019', dogs: 3, freq: 'weekly', deo: 'none' }).total === 87);
 }
+/* Every ZIP we price can be placed on the tracker's route map. Dittmer had a
+   price and no map point, so its card showed no best day at all. */
+{
+  const hq = fs.readFileSync(path.join(__dirname, '..', 'hq-8k3v51', 'index.html'), 'utf8');
+  const i = hq.indexOf('var ZIP_PTS = {'), j = hq.indexOf('\n};', i), pts = new Function('return ' + hq.slice(i + 14, j + 2))();
+  const missing = Object.keys(P.zips).filter(z => !pts[z]);
+  const off = Object.keys(pts).filter(z => !(pts[z][0] > 37.8 && pts[z][0] < 39.5 && pts[z][1] < -89.3 && pts[z][1] > -91.6));
+  ok('every priced ZIP has a point on the route map, and every point is in the St. Louis area', missing.length === 0 && off.length === 0, 'missing ' + missing.join() + ' | off the map ' + off.join());
+}
 done();

@@ -4441,7 +4441,22 @@ var ZIP_PTS = {
   '62223':[38.540,-90.040,'Swansea'],'62226':[38.540,-90.000,'Belleville'],'62225':[38.540,-89.850,'Scott AFB'],'62232':[38.635,-90.025,'Caseyville'],
   '62236':[38.440,-90.200,'Columbia'],'62298':[38.335,-90.150,'Waterloo'],'62243':[38.430,-89.910,'Freeburg'],'62258':[38.490,-89.790,'Mascoutah'],'62260':[38.460,-90.090,'Millstadt'],
   '62285':[38.400,-89.990,'Smithton'],'62239':[38.520,-90.210,'Dupo'],'62206':[38.565,-90.165,'Cahokia'],'62205':[38.610,-90.130,'East St. Louis'],'62201':[38.630,-90.150,'East St. Louis'],
-  '62203':[38.595,-90.070,'East St. Louis'],'62204':[38.630,-90.100,'East St. Louis'],'62207':[38.590,-90.130,'East St. Louis']
+  '62203':[38.595,-90.070,'East St. Louis'],'62204':[38.630,-90.100,'East St. Louis'],'62207':[38.590,-90.130,'East St. Louis'],
+  /* The rest of the priced ZIPs. Jesse, on a Dittmer quote: "it doesn't show
+     what day I should put him under" - the ZIP had a price but no place on
+     the map, so no day could be worked out. Town centres, to the nearest
+     mile or so; the card says "placed at the ZIP centre" until the home is pinned. */
+  '62001':[38.887,-89.732,'Alhambra'],'62018':[38.912,-90.083,'Cottage Hills'],'62021':[38.983,-89.978,'Dorsey'],'62046':[38.889,-89.845,'Hamel'],'62048':[38.833,-90.096,'Hartford'],
+  '62058':[38.968,-89.762,'Livingston'],'62060':[38.682,-90.157,'Madison'],'62061':[38.786,-89.778,'Marine'],'62067':[38.932,-89.990,'Moro'],'62074':[39.026,-89.667,'New Douglas'],
+  '62084':[38.848,-90.076,'Roxana'],'62087':[38.829,-90.063,'South Roxana'],'62090':[38.672,-90.170,'Venice'],'62097':[38.931,-89.839,'Worden'],'62240':[38.540,-90.232,'East Carondelet'],
+  '62244':[38.164,-90.213,'Fults'],'62248':[38.305,-89.994,'Hecker'],'62254':[38.604,-89.807,'Lebanon'],'62255':[38.286,-89.817,'Lenzburg'],'62256':[38.226,-90.233,'Maeystown'],
+  '62257':[38.250,-89.750,'Marissa'],'62264':[38.326,-89.877,'New Athens'],'62279':[38.150,-90.130,'Renault'],'62282':[38.363,-89.713,'St. Libory'],'62289':[38.597,-89.751,'Summerfield'],
+  '62295':[38.305,-90.300,'Valmeyer'],'63013':[38.415,-91.163,'Beaufort'],'63014':[38.673,-91.337,'Berger'],'63015':[38.423,-90.783,'Catawissa'],'63023':[38.324,-90.685,'Dittmer'],
+  '63037':[38.400,-91.330,'Gerald'],'63039':[38.490,-90.817,'Gray Summit'],'63041':[38.250,-90.780,'Grubville'],'63053':[38.366,-90.364,'Kimmswick'],'63056':[38.418,-91.232,'Leslie'],
+  '63057':[38.345,-90.400,'Liguori'],'63060':[38.265,-90.870,'Lonedell'],'63061':[38.262,-90.807,'Luebbering'],'63065':[38.249,-90.483,'Mapaville'],'63066':[38.279,-90.650,'Morse Mill'],
+  '63068':[38.608,-91.219,'New Haven'],'63072':[38.375,-90.780,'Robertsville'],'63077':[38.345,-90.981,'St. Clair'],'63079':[38.274,-91.105,'Stanton'],'63080':[38.208,-91.160,'Sullivan'],
+  '63087':[38.016,-90.445,'Valles Mines'],'63089':[38.472,-90.887,'Villa Ridge'],'63091':[38.386,-91.400,'Rosebud'],'63140':[38.740,-90.326,'Kinloch'],'63343':[39.167,-90.781,'Elsberry'],
+  '63347':[39.046,-90.742,'Foley'],'63349':[38.972,-91.132,'Hawk Point'],'63377':[39.126,-91.058,'Silex'],'63380':[38.813,-91.126,'Truesdale'],'63381':[38.983,-91.240,'Truxton']
 };
 function zipOf(l){ var m = String(l.zip || '').match(/\b(6[23]\d{3})\b/) || String(l.address || '').match(/\b(6[23]\d{3})\b/); return m ? m[1] : ''; }
 function townOf(zip, l){
@@ -5190,6 +5205,8 @@ function bestDays(l){
   });
   if (!out.length) return null;
   out.sort(function(a, b){ return a.added - b.added || b.sameTown - a.sameTown; });
+  // the route is drawn by a quick method, so a new stop can come out a hair shorter; never show minus miles
+  out.forEach(function(x){ x.added = Math.max(0, x.added); });
   return out;
 }
 function bestDayWhy(b, l){
@@ -5200,7 +5217,8 @@ function bestDayWhy(b, l){
 }
 function bestDayRow(l){
   var bd; try { bd = bestDays(l); } catch (e) { bd = null; }
-  if (!bd) return '';
+  // say so, never just nothing: a blank here reads as "the tracker forgot"
+  if (!bd) return routePt(l) ? '' : '<div class="noday" style="background:#FFF8E6;border-radius:9px;padding:8px 11px;margin-top:8px;font-size:12.5px;color:#8a5a00;">&#128663; No day can be suggested: ' + (zipOf(l) ? 'ZIP ' + esc(String(zipOf(l))) + ' is not on the route map yet' : 'there is no ZIP on this card') + '. Pick the day under More, and tell Claude so the ZIP gets added.</div>';
   var twice = /twice/i.test(String(l.service || ''));
   var picks = twice ? bd.filter(function(x, i){ return i === 0 || x.day !== bd[0].day; }).slice(0, 2) : bd.slice(0, 1);
   var val = picks.map(function(x){ return x.day; }).join(','), lead = (l.status || 'new') !== 'closed';
