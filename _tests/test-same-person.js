@@ -75,6 +75,30 @@ const { ok, done } = reporter();
     await ctx.close();
   }
 
+  /* ---- two people on one phone number are two cards ---- */
+  {
+    const ctx = await b.newContext({ viewport:{ width:430, height:1400 } });
+    const p = await ctx.newPage();
+    const now = Date.now(), at = (m) => new Date(now - m * 60000).toISOString();
+    stubNetwork(p, { leads: [
+      // sisters, a day apart, one phone, two houses
+      { id:'sis2', type:'ACTIVATE', name:'Tess Newsome', phone:'3145550850', address:'22 Woodcrest Drive, 63033', zip:'63033', dogs:'1', service:'weekly', price:'$77/mo', status:'closed', crmnotes:'[CD:2026-11-30] [QA:a] ', created: at(30) },
+      { id:'sis1', type:'ENQUIRY', name:'Sela Newsome', phone:'(314) 555-0850', address:'9 Nara Drive', zip:'63033', dogs:'2', service:'weekly', price:'$82/mo', status:'new', crmnotes:'[QA:w] ', created: at(60 * 23) },
+      // one person, name typed two ways, same house: still one card
+      { id:'jon2', type:'ACTIVATE', name:'John Smith', phone:'3145550111', address:'5 Oak St, St. Peters', zip:'63376', dogs:'1', service:'weekly', price:'$85/mo', status:'new', crmnotes:'[QA:a] ', created: at(10) },
+      { id:'jon1', type:'ENQUIRY', name:'Jon Smith', phone:'3145550111', address:'5 Oak Street', zip:'63376', dogs:'1', service:'weekly', price:'$85/mo', status:'new', crmnotes:'[QA:w] ', created: at(40) },
+      // husband then wife, same phone, same house: one yard, one card
+      { id:'hw2', type:'ACTIVATE', name:'Sara Jones', phone:'3145550222', address:'7 Elm Ct', zip:'63376', dogs:'1', service:'weekly', price:'$85/mo', status:'new', crmnotes:'[QA:a] ', created: at(5) },
+      { id:'hw1', type:'ENQUIRY', name:'Mike Jones', phone:'3145550222', address:'7 Elm Court, St. Peters', zip:'63376', dogs:'1', service:'weekly', price:'$85/mo', status:'new', crmnotes:'[QA:w] ', created: at(50) },
+    ] });
+    await p.goto(ORIGIN + '/hq-8k3v51/'); await p.waitForTimeout(1300);
+    const who = await p.$$eval('#list .card .who', els => els.map(e => e.textContent.trim()));
+    ok('two sisters on one phone number with different names and different houses are two cards, not one', who.includes('Tess Newsome') && who.includes('Sela Newsome'), who.join(' | '));
+    ok('and each card points at the other', /Same phone as Sela Newsome/.test(await p.textContent('#card-sis2')) && /Same phone as Tess Newsome/.test(await p.textContent('#card-sis1')));
+    ok('the same person with the name typed two ways is still one card; so is one house asked about by two people', who.filter(w => /Smith/.test(w)).length === 1 && who.filter(w => /Jones/.test(w)).length === 1, who.join(' | '));
+    await ctx.close();
+  }
+
   /* ---- the tracker: three rows, one Stefany ---- */
   {
     const ctx = await b.newContext({ viewport:{ width:430, height:1400 } });

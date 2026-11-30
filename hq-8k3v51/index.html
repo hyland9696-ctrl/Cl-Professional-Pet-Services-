@@ -8069,6 +8069,21 @@ function renderRevenue(){
    the office had already done on the older ones (status, attempts, notes).
    A row more than a day older is a separate visit and is left alone, with
    the same-person line below pointing at it. */
+/* One phone number is not always one person. Two sisters signed up a day
+   apart from the same number, for two different houses, and the second
+   card swallowed the first: Jesse, "one of the sisters isn't on there
+   anymore". Cards are folded only when the name or the address also
+   matches; otherwise both stay, each with its "same phone as" line. */
+function sameNameish(a, b){
+  var n = function(s){ return String(s || '').toLowerCase().replace(/\(.*?\)/g, ' ').replace(/[^a-z ]/g, ' ').trim().split(/\s+/).filter(Boolean); };
+  var x = n(a), y = n(b); if (!x.length || !y.length) return true;   // a card with no name is not a second person
+  if (x.join(' ') === y.join(' ')) return true;
+  return x[0].charAt(0) === y[0].charAt(0) && x[x.length - 1] === y[y.length - 1];   // "S. Freeman" and "Stefany Freeman"; "Jon" and "John Smith"
+}
+function sameAddrish(a, b){
+  var k = function(s){ var m = String(s || '').toLowerCase().match(/(\d+)\s+(?:[nsew]\.?\s+|north\s+|south\s+|east\s+|west\s+)?([a-z]{3,})/); return m ? m[1] + ' ' + m[2] : ''; };
+  var x = k(a), y = k(b); return !!x && x === y;
+}
 function collapseSamePerson(rows){
   var byPhone = {};
   rows.forEach(function(l){
@@ -8082,6 +8097,7 @@ function collapseSamePerson(rows){
     for (var i = 1; i < g.length; i++){
       var o = g[i];
       if (new Date(keep.created).getTime() - new Date(o.created).getTime() > 86400000) break;
+      if (!sameNameish(keep.name, o.name) && !sameAddrish(keep.address, o.address)) continue;   // somebody else on the same phone
       var kn = fuParse(keep.crmnotes), on = fuParse(o.crmnotes);
       ['date','att','attDate','t1','cd','sd','qs','rv','wb','cx','cxr','dr','rb','rw','rf','day','sv','text'].forEach(function(f){ if (!kn[f] && on[f]) kn[f] = on[f]; });
       keep.crmnotes = fuCompose(kn);
