@@ -61,6 +61,44 @@ for (const [name, o, src, how] of cases){
   const r = classify(o);
   ok(name + ' -> ' + src, r.src === src && r.how === how, 'got ' + r.src + ' / ' + r.how);
 }
+// the same visitor in a new tab keeps their source and their visit; a stranger or a later day does not
+{
+  const mk = () => { const s = {}; return { getItem: k => (k in s ? s[k] : null), setItem: (k, v) => { s[k] = String(v); }, removeItem: k => { delete s[k]; }, _s: s }; };
+  let now = 1800000000000;
+  const tab = (local, o) => new Function('location', 'document', 'navigator', 'sessionStorage', 'localStorage', 'URL', 'Date',
+    SRC + '\nvar src = clppsLeadSource(); return { src: src, how: clppsSourceHow, sid: clppsVisitId(), camp: clppsLeadCampaign(), ref: clppsLeadRef() };')(
+    { search: o.search || '', hash: '', pathname: '/' }, { referrer: o.referrer || '' }, { userAgent: o.ua || '' }, mk(), local, URL,
+    Object.assign(function(){ return new Date(now); }, { now: () => now }));
+  const local = mk();
+  const a = tab(local, { search: '?utm_source=fb&utm_campaign=Winter+Sale' });
+  now += 5 * 60000;
+  const b = tab(local, { referrer: 'https://www.clpropetservices.com/' });
+  ok('a second tab opened from our own page five minutes later is the same visitor: same source, same visit, same campaign, not a new Direct visitor', a.src === 'Meta Ads' && b.src === 'Meta Ads' && b.how === 'utm:fb' && b.sid === a.sid && b.camp === a.camp && !!a.camp, JSON.stringify([a, b]));
+  now += 10 * 60000;
+  const c = tab(local, {});
+  ok('and so is the same browser coming back with nothing on the link ten minutes after that', c.src === 'Meta Ads' && c.sid === a.sid, JSON.stringify(c));
+  const d = tab(local, { search: '?gclid=abc' });
+  ok('but a fresh ad click is a new visit with its own source, even inside the half hour', d.src === 'Google Ads' && d.sid !== a.sid, JSON.stringify(d));
+  now += 31 * 60000;
+  const e = tab(local, { referrer: 'https://www.clpropetservices.com/' });
+  ok('after half an hour of nothing the old visit is over: a new one, Direct', e.src === 'Direct' && e.sid !== d.sid && e.sid !== a.sid, JSON.stringify(e));
+  const f = tab(mk(), { referrer: 'https://www.clpropetservices.com/' });
+  ok('a browser we have never seen is not handed somebody else\'s source', f.src === 'Direct' && f.how === 'ref:clpropetservices.com');
+  const blocked = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); }, removeItem: () => {} };
+  ok('a browser that blocks storage still gets an answer', tab(blocked, { search: '?utm_source=fb' }).src === 'Meta Ads');
+}
+// our own links have their own names, so an email or a text we sent is not "Direct"
+for (const [name, o, src, how] of [
+  ['a link in an email we sent', { search: '?utm_source=email&utm_campaign=gift26' }, 'Email', 'utm:email'],
+  ['a link in a text we sent', { search: '?utm_source=text' }, 'Text message', 'utm:text'],
+  ['the Google Business listing', { search: '?utm_source=gbp' }, 'Google Business Profile', 'utm:gbp'],
+  ['a printed flyer', { search: '?utm_source=flyer' }, 'Flyer', 'utm:flyer'],
+  ['a customer\'s referral link, forwarded with nothing else on it', { search: '?ref=dana-1nx' }, 'Referral', 'ref-link'],
+  ['a referral link opened from a Google result is still Google', { search: '?ref=dana-1nx', referrer: 'https://www.google.com/' }, 'Google (organic)', 'ref:google.com'],
+]){
+  const r = classify(o);
+  ok(name + ' -> ' + src, r.src === src && r.how === how, 'got ' + r.src + ' / ' + r.how);
+}
 // the first answer sticks for the whole visit
 {
   const store = {};

@@ -46,6 +46,25 @@ function clppsStore(key, val){
   } catch (e) { return null; }
 }
 
+/* THE SAME VISITOR IN A NEW TAB. sessionStorage belongs to one tab, so a
+   person who opened a second tab, or came back a few minutes later, used to
+   start again with no source: a "new visitor" from "Direct", arriving from
+   our own site. About one visitor in eight was one of these. The source and
+   the visit id are also kept in localStorage for 30 minutes (renewed on
+   every page) and a tab that arrives with no tag and no outside referrer
+   picks them up instead of starting over. */
+var CLPPS_CARRY_MS = 30 * 60000;
+function clppsCarryGet(){
+  try { var c = JSON.parse(localStorage.getItem('clpps_carry') || 'null'); return c && c.t && Date.now() - c.t < CLPPS_CARRY_MS && c.src ? c : null; } catch (e) { return null; }
+}
+function clppsCarrySet(){
+  try {
+    var src = sessionStorage.getItem('lead_src'); if (!src) return;
+    localStorage.setItem('clpps_carry', JSON.stringify({ t: Date.now(), src: src, how: sessionStorage.getItem('lead_how') || '', sid: sessionStorage.getItem('v_sid') || '',
+      camp: sessionStorage.getItem('lead_camp') || '', ad: sessionStorage.getItem('lead_ad') || '', ref: sessionStorage.getItem('lead_ref') || '' }));
+  } catch (e) {}
+}
+
 function clppsParam(k, search){
   /* The hash is searched too. An ad built as /#quote?fbclid=... puts the
      tag after the # where location.search cannot see it, and the visit
@@ -80,7 +99,7 @@ function clppsSignSource(code){
    so the answer does not change when they click through to another page. */
 function clppsLeadSource(){
   var cached = clppsStore('lead_src');
-  if (cached){ clppsSourceHow = clppsStore('lead_how') || ''; return cached; }
+  if (cached){ clppsSourceHow = clppsStore('lead_how') || ''; clppsCarrySet(); return cached; }
   var src = '', how = 'none';
   var utm = clppsParam('utm_source').toLowerCase();
 
@@ -94,6 +113,11 @@ function clppsLeadSource(){
       // was a sign, just not which town.
       src = clppsSignSource(clppsParam('utm_campaign')) || CLPPS_SIGN_LABEL;
     }
+    // our own links: the ones in the emails and texts we send, the flyer, the Google Business listing
+    else if (utm === 'gbp' || utm === 'gmb' || utm.indexOf('googlebusiness') >= 0 || utm.indexOf('google_business') >= 0) src = 'Google Business Profile';
+    else if (utm === 'email' || utm === 'newsletter') src = 'Email';
+    else if (utm === 'text' || utm === 'sms') src = 'Text message';
+    else if (utm === 'flyer') src = 'Flyer';
     else if (utm.indexOf('face') >= 0 || utm === 'fb' || utm === 'ig' || utm.indexOf('meta') >= 0 || utm.indexOf('insta') >= 0) src = 'Meta Ads';
     else if (utm.indexOf('goog') >= 0) src = 'Google Ads';
     else src = clppsParam('utm_source');
@@ -109,8 +133,23 @@ function clppsLeadSource(){
     else if (r.indexOf('nextdoor') >= 0) src = 'Nextdoor';
     else if (r.indexOf('bing') >= 0 || r.indexOf('duckduckgo') >= 0) src = 'Other search';
     else if (r && r.indexOf('clpropetservices') < 0) src = r;
-    else if (clppsInMetaApp()){ src = 'Meta (organic)'; how = 'app:meta'; }
-    else src = 'Direct';
+    else {
+      // no tag and no outside referrer: first, is this the visitor we already know, in a new tab?
+      var carry = clppsCarryGet();
+      if (carry){
+        clppsStore('lead_src', carry.src); clppsStore('lead_how', carry.how);
+        if (carry.sid && !clppsStore('v_sid')) clppsStore('v_sid', carry.sid);
+        if (carry.camp && !clppsStore('lead_camp')) clppsStore('lead_camp', carry.camp);
+        if (carry.ad && !clppsStore('lead_ad')) clppsStore('lead_ad', carry.ad);
+        if (carry.ref && !clppsStore('lead_ref')) clppsStore('lead_ref', carry.ref);
+        clppsSourceHow = carry.how; clppsCarrySet();
+        return carry.src;
+      }
+      // a customer's own referral link (/?ref=code), usually texted or forwarded, so it has no referrer
+      if (clppsParam('ref')){ src = 'Referral'; how = 'ref-link'; }
+      else if (clppsInMetaApp()){ src = 'Meta (organic)'; how = 'app:meta'; }
+      else src = 'Direct';
+    }
   }
   clppsSourceHow = how;
   clppsStore('lead_src', src);
@@ -120,6 +159,7 @@ function clppsLeadSource(){
   var camp = clppsParam('utm_campaign'), ad = clppsParam('utm_content');
   if (camp && !/yardsign|stpeters|ofallon|stcharles|wentzville|lakestlouis|wildwood|chesterfield/i.test(camp)) clppsStore('lead_camp', camp.slice(0, 60));
   if (ad) clppsStore('lead_ad', ad.slice(0, 60));
+  clppsCarrySet();
   return src;
 }
 /* A customer's referral link is clpropetservices.com/?ref=<code>. Remembered
@@ -164,7 +204,12 @@ function clppsIsTeam(){
 function clppsVisitId(){
   var s = clppsStore('v_sid');
   if (s) return s;
+  // working out the source first lets a new tab pick up the visit it belongs to
+  try { clppsLeadSource(); } catch (e) {}
+  s = clppsStore('v_sid');
+  if (s) return s;
   s = Date.now().toString(36).slice(-4) + Math.random().toString(36).slice(2, 8);
   clppsStore('v_sid', s);
+  clppsCarrySet();
   return s;
 }
