@@ -150,4 +150,25 @@ ok('a ZIP outside our route prefixes is out of area', inArea('33101') === false)
   const tos = (home.match(/<strong>2\. Quotes &amp; pricing\.<\/strong>[^]*?<\/p>/) || [''])[0];
   ok('the Terms match the price list: while the waiver is off they say the $40 initial clean is charged, and waived only where the quote says so', P.waiveInitialClean === false && /charged a one-time \$40 initial clean on the first invoice\./.test(tos) && /waived only where your quote says so/.test(tos) && !/currently waived/.test(tos), tos.slice(0, 500));
 }
+/* The office's printable price sheet (brand/pricing.html) is rebuilt from the
+   price list by tools/pricing-sheet.py. It once sat for weeks showing the old
+   every-other-week prices and a ZIP in the wrong tier. */
+{
+  const sheet = fs.readFileSync(path.join(__dirname, '..', 'brand', 'pricing.html'), 'utf8');
+  const rep = {}; Object.keys(P.zips).forEach(z => { if (!rep[P.zips[z]]) rep[P.zips[z]] = z; });
+  const bad = [];
+  for (const tier of Object.keys(P.tiers)){
+    const tbl = (sheet.match(new RegExp('<h3 style="font-size:15px;margin:16px 0 5px;">' + tier + ' <span class="mult">[^]*?</table>')) || [''])[0];
+    for (const [label, freq] of [['Twice a week', 'twiceweekly'], ['Weekly', 'weekly'], ['Every other week', 'biweekly']]){
+      const row = (tbl.match(new RegExp('<th scope="row">' + label + '</th>(.*?)</tr>')) || ['', ''])[1], got = (row.match(/\$(\d+)/g) || []).join(' ');
+      const want = [1, 2, 3, 4].map(d => '$' + quote({ zip: rep[tier], dogs: d, freq, deo: 'none' }).total).join(' ');
+      if (got !== want) bad.push(tier + ' ' + label + ': sheet ' + got + ', price list ' + want);
+    }
+    const blk = (sheet.match(new RegExp('<h3>' + tier + ' <span class="mult">[^]*?(?=<div class="tierhead|<div class="note|$)')) || [''])[0];
+    const inSheet = (blk.match(/<span class="zip">(\d{5})<\/span>/g) || []).map(s => s.replace(/\D/g, '')).sort().join(), inList = Object.keys(P.zips).filter(z => P.zips[z] === tier).sort().join();
+    if (inSheet !== inList) bad.push(tier + ' ZIP list differs');
+  }
+  ok('the office price sheet shows the same prices and the same ZIP tiers as the price list (run tools/pricing-sheet.py after a change)', bad.length === 0, bad.join(' | '));
+  ok('Crystal City is in the Value tier', tier('63019') === 'Value' && quote({ zip: '63019', dogs: 3, freq: 'weekly', deo: 'none' }).total === 87);
+}
 done();
