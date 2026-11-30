@@ -416,6 +416,12 @@
         <button onclick="toggleBlast()" style="background:none;border:none;color:#707070;font-size:13px;cursor:pointer;font-family:inherit;min-height:40px;">Close</button>
       </div>
       <div style="font-size:12.5px;color:#555;line-height:1.6;margin-bottom:10px;">One message, sent as a separate email to each person from the office mailbox, info@clpropetservices.com, through Microsoft. Replies land in Outlook. Use <code>{first}</code>, <code>{price}</code> and <code>{plan}</code> and they fill in per person. Everyone emailed gets stamped, so running the same promotion twice only reaches the people it missed. <span id="bl-quota" style="color:#0F6E56;font-weight:700;"></span></div>
+      <div id="optOutBox" style="background:#F7F9F8;border:1px solid #DCE6E1;border-radius:12px;padding:12px;margin-bottom:12px;">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><span style="flex:1 1 180px;font-size:12.5px;"><strong>&#128683; Opted out of emails: <span id="oo-count">0</span></strong><br><span style="color:#555;">Someone replied STOP? Put their email address here. They are skipped by every email the tracker sends, from then on.</span></span><button class="copybtn" onclick="toggleOptOuts()">Show the list</button></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;"><input id="oo-email" type="email" inputmode="email" autocomplete="off" placeholder="their email address" style="flex:1 1 190px;min-width:0;padding:9px;border:1px solid #ddd;border-radius:8px;font-size:13px;font-family:inherit;"><button class="copybtn" style="background:#B3261E;color:#fff;border-color:#B3261E;" onclick="optOutByEmail()">Take them off</button></div>
+        <div id="oo-msg" style="font-size:12px;margin-top:6px;"></div>
+        <div id="oo-list" style="display:none;margin-top:8px;"></div>
+      </div>
       <div id="designBox" style="border:2px solid #E0A458;background:#FFF9EF;border-radius:12px;padding:12px;margin-bottom:12px;">
         <div style="font-weight:800;font-size:14px;margin-bottom:2px;">&#10024; Designed emails</div>
         <div style="font-size:12px;color:#555;line-height:1.5;margin-bottom:8px;">A finished email with a header picture, for a holiday, a weather notice, a sale or an event. Pick who gets it, change any of the words, look at it, send one to the office first, then send it.</div>
@@ -4068,7 +4074,7 @@ function toggleBlast(){
   var wb = document.getElementById('we-auto-box'); if (wb) wb.checked = welcomeOn();
   var pb = document.getElementById('pr-auto-box'); if (pb) pb.checked = payRemindersOn();
   var pn = leads.filter(function(l){ return isLead(l) && fuParse(l.crmnotes).pr; }).length, ps = document.getElementById('pr-stat'); if (ps) ps.textContent = pn ? pn + ' reminded so far.' : '';
-  renderAutoSwitches(); renderCampaignCal(); renderDesign();
+  renderAutoSwitches(); renderCampaignCal(); renderDesign(); renderOptOuts();
   var ew = emailWeek(), ewb = document.getElementById('email-week'); if (ewb) ewb.innerHTML = '<strong>This week:</strong> ' + ew.fu + ' follow-up' + (ew.fu === 1 ? '' : 's') + ' &middot; ' + ew.we + ' welcome' + (ew.we === 1 ? '' : 's') + ' &middot; ' + ew.pr + ' payment reminder' + (ew.pr === 1 ? '' : 's') + ' &middot; ' + ew.other + ' other' + (officeMail === false ? ' &middot; <span style="color:#b45309;">nothing can go until the office mailbox is connected</span>' : '');
   var wn = leads.filter(function(l){ return isLead(l) && fuParse(l.crmnotes).we; }).length, ws = document.getElementById('we-stat'); if (ws) ws.textContent = wn ? wn + ' customer' + (wn === 1 ? '' : 's') + ' welcomed so far.' : '';
   var fs = fuEmailStats(), fst = document.getElementById('fu-stat'); if (fst) fst.textContent = fs.sent ? fs.sent + ' emailed so far, ' + fs.won + ' became customers.' : '';
@@ -4288,10 +4294,41 @@ function sendBlast(){
 }
 function setNoEmail(id, on){
   var l = leads.filter(function(x){ return x.id === id; })[0]; if (!l) return;
-  var m = fuParse(l.crmnotes); m.noem = on ? '1' : ''; stampBy(m); l.crmnotes = fuCompose(m); l.updated = new Date().toISOString();
-  saveLocal(); render();
+  // the date they opted out, so the list can say when (older ones just say 1)
+  var m = fuParse(l.crmnotes); m.noem = on ? new Date().toISOString().slice(0, 10) : ''; stampBy(m); l.crmnotes = fuCompose(m); l.updated = new Date().toISOString();
+  saveLocal(); render(); renderOptOuts();
   post({ action:'update', key:KEY, id:id, notes:l.crmnotes }, on ? 'No marketing emails for ' + (l.name || 'them') : 'Emails allowed again');
 }
+/* ---- who has opted out of emails ----
+   Jesse, on a customer replying Stop: "take them off and make a list that
+   shows people who have opted out." A reply lands in Outlook, not here, so
+   the box takes the address from that reply and marks every card that
+   carries it. Nothing in the tracker or the script emails a marked card. */
+function optOutList(){
+  return leads.filter(function(l){ return isLead(l) && (l.status || 'new') !== 'deleted' && fuParse(l.crmnotes).noem; })
+    .sort(function(a, b){ var x = fuParse(a.crmnotes).noem, y = fuParse(b.crmnotes).noem; return (/^\d{4}-/.test(y) ? y : '') .localeCompare(/^\d{4}-/.test(x) ? x : '') || String(a.name || '').localeCompare(String(b.name || '')); });
+}
+function optOutByEmail(){
+  var box = document.getElementById('oo-email'), out = document.getElementById('oo-msg'), e = String(box.value || '').trim().toLowerCase();
+  if (!blastEmailOk(e)){ out.innerHTML = '<span style="color:#b45309;">Type or paste the email address from their reply.</span>'; return; }
+  var hits = leads.filter(function(l){ return isLead(l) && (l.status || 'new') !== 'deleted' && String(l.email || '').trim().toLowerCase() === e; });
+  if (!hits.length){ out.innerHTML = '<span style="color:#b45309;">Nobody in the tracker has ' + esc(e) + '. Check the spelling, or search their name and tick &ldquo;No marketing emails&rdquo; on the card under More.</span>'; return; }
+  var fresh = hits.filter(function(l){ return !fuParse(l.crmnotes).noem; });
+  fresh.forEach(function(l){ setNoEmail(l.id, true); });
+  box.value = '';
+  out.innerHTML = '<span style="color:#0F6E56;font-weight:700;">' + (fresh.length ? esc(hits[0].name || e) + ' is off the email list' + (hits.length > 1 ? ' (' + hits.length + ' cards with that address)' : '') + '.' : esc(hits[0].name || e) + ' was already off the email list.') + '</span>';
+  renderOptOuts(); try { renderBlast(); designPreview(); } catch (err) {}
+}
+function renderOptOuts(){
+  var box = document.getElementById('oo-list'); if (!box) return;
+  var list = optOutList(), cnt = document.getElementById('oo-count'); if (cnt) cnt.textContent = list.length;
+  var ST = { closed: 'active customer', cancelled: 'former customer', lost: 'not interested', called: 'called', 'new': 'quote' };
+  box.innerHTML = list.length ? list.map(function(l){ var n = fuParse(l.crmnotes).noem;
+    return '<div class="bar oo-row"><span style="flex:1;font-size:12.5px;min-width:0;overflow-wrap:anywhere;"><strong>' + esc(l.name || '') + '</strong> <span class="sub">' + esc(String(l.email || 'no email on the card')) + ' &middot; ' + (ST[l.status || 'new'] || esc(l.status || '')) + (/^\d{4}-/.test(n) ? ' &middot; since ' + esc(n) : '') + '</span></span>' +
+      '<button class="copybtn" style="padding:6px 9px;min-height:34px;font-size:11.5px;" onclick="if (confirm(\'Allow emails to ' + esc(String(l.name || 'them').replace(/[\'"\\]/g, '')) + ' again? Only do this if they asked to be put back.\')) setNoEmail(\'' + esc(l.id) + '\', false)">Allow again</button></div>'; }).join('')
+    : '<div class="sub">Nobody has opted out.</div>';
+}
+function toggleOptOuts(){ var b = document.getElementById('oo-list'); b.style.display = b.style.display === 'none' ? 'block' : 'none'; renderOptOuts(); }
 var sgPlanRows = null;
 function toggleImport(){
   var p = document.getElementById('importPanel');

@@ -86,7 +86,7 @@ const { ok, done } = reporter();
   /* ---- the opt-out, from the card ---- */
   await p.evaluate(() => openMore('a1')); await p.waitForTimeout(200);
   await p.click('#card-a1 .noem-box'); await p.waitForTimeout(400);
-  const noem = posts.find(x => x.action === 'update' && x.id === 'a1' && /\[NOEM:1\]/.test(x.notes));
+  const noem = posts.find(x => x.action === 'update' && x.id === 'a1' && /\[NOEM:(1|\d{4}-\d\d-\d\d)\]/.test(x.notes));
   ok('No marketing emails writes the marker', !!noem, JSON.stringify(posts.filter(x => x.id === 'a1').slice(-1)));
   await p.click('button:has-text("Referral ask")'); await p.waitForTimeout(300);
   ok('the referral preset goes to active customers only, and Ann is now left out', /Send to 0 people/.test(await p.textContent('#bl-send')) && /1 asked not to be emailed/.test(await p.textContent('#bl-status')), await p.textContent('#bl-status'));
@@ -102,6 +102,23 @@ const { ok, done } = reporter();
   await p.evaluate(() => sendBlast());
   await p.waitForTimeout(300);
   ok('even called directly, nothing is posted', posts.filter(x => x.action === 'blast').length === before && /office mailbox is not connected/.test(await p.textContent('#toast')));
+  /* ---- opted out: the list, and taking someone off by the address they replied from ---- */
+  {
+    await p.evaluate(() => { renderOptOuts(); }); await p.waitForTimeout(150);
+    const n0 = parseInt(await p.textContent('#oo-count'), 10);
+    await p.click('button:has-text("Show the list")'); await p.waitForTimeout(150);
+    ok('the Email panel counts and lists everyone who has opted out, with their address and what they are to us', n0 >= 1 && /Opted Out Olive/.test(await p.textContent('#oo-list')) && /olive@gmail\.com/.test(await p.textContent('#oo-list')) && (await p.$$('#oo-list .oo-row')).length === n0, await p.textContent('#oo-list'));
+    await p.fill('#oo-email', 'nobody@nowhere.com'); await p.click('button:has-text("Take them off")'); await p.waitForTimeout(150);
+    ok('an address nobody has says so and changes nothing', /Nobody in the tracker has nobody@nowhere\.com/.test(await p.textContent('#oo-msg')) && parseInt(await p.textContent('#oo-count'), 10) === n0);
+    const before = posts.length;
+    await p.fill('#oo-email', '  QUINN@gmail.com '); await p.click('button:has-text("Take them off")'); await p.waitForTimeout(300);
+    const ups = posts.slice(before).filter(x => x.action === 'update');
+    ok('the address from a STOP reply takes off every card that carries it, whatever the capitals, dated today, and tells the script', /is off the email list \(2 cards with that address\)/.test(await p.textContent('#oo-msg')) && ups.length === 2 && ups.every(u => /\[NOEM:\d{4}-\d\d-\d\d\]/.test(u.notes)) && ups.map(u => u.id).sort().join() === 'q1,q4' && parseInt(await p.textContent('#oo-count'), 10) === n0 + 2 && /Quoted Quinn[^]*since \d{4}-\d\d-\d\d/.test(await p.textContent('#oo-list')), await p.textContent('#oo-msg'));
+    ok('they are out of the next send at once', await p.evaluate(() => { blastPick = { quotes: true, saidno: true, active: true, gone: true }; return !blastAudience().list.some(l => /quinn@gmail\.com/i.test(l.email)); }));
+    await p.fill('#oo-email', 'quinn@gmail.com'); await p.click('button:has-text("Take them off")'); await p.waitForTimeout(200);
+    ok('doing it twice says they were already off, and posts nothing more', /was already off the email list/.test(await p.textContent('#oo-msg')) && posts.slice(before).filter(x => x.action === 'update').length === 2);
+  }
+
   /* ---- designed emails: a finished email with a moving header, previewed, tested, then sent ---- */
   {
     const gif = fs.readFileSync(path.join(ROOT, 'email', 'thanksgiving-2026.gif'));
