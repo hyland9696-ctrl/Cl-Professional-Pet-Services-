@@ -13,7 +13,7 @@
 <meta property="og:image" content="https://www.clpropetservices.com/email/gift-2026.jpg">
 <link rel="icon" type="image/png" href="/images/logo.png">
 <script defer src="/pricing.js?v=b9961242"></script>
-<script defer src="/lead-source.js?v=932ea1ea"></script>
+<script defer src="/lead-source.js?v=800e510f"></script>
 <script defer src="/meta-pixel.js?v=38fe5a84"></script>
 <script defer src="/google-ads.js?v=f411da2e"></script>
 <style>
@@ -294,7 +294,24 @@ function gSend(){
         Order: what, For: forWho, Buyer: name, Phone: phone, Email: email, Yard_Address: addr || '(not given)', ZIP: o.zip || '', Dogs: lead.dogs || 'n/a', Invoice_Amount: o.manual ? 'to be quoted' : money(value), Note: note || '', Next_Step: 'Email the invoice; mark the card prepaid once it is paid.' }) }).catch(function(){});
   } catch (e) {}
 }
+/* A visit to this page is logged like any other page of the site, once per
+   visit: which deal, where they came from, and the email code when the link
+   carried one. Without this the page was invisible: 211 emails went out and
+   nobody could say whether one person had clicked. */
+function gView(){
+  try {
+    if (typeof clppsIsTeam === 'function' && clppsIsTeam()) return;
+    var page = 'gift-' + ((location.pathname.match(/\/gift\/([a-z0-9-]+)\/?/) || [])[1] || CURRENT);
+    if (sessionStorage.getItem('v_' + page)) return; sessionStorage.setItem('v_' + page, '1');
+    var src = typeof clppsLeadSource === 'function' ? clppsLeadSource() : '', em = typeof clppsLeadEm === 'function' ? clppsLeadEm() : '';
+    fetch(CRM, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action: 'lead', lead: {
+      id: 'v' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), created: new Date().toISOString(), type: 'VIEW', name: page, zip: '',
+      yard: typeof clppsVisitId === 'function' ? clppsVisitId() : '', service: src || '',
+      notes: 'how=' + (typeof clppsSourceHow === 'string' ? clppsSourceHow : '') + (em ? ' em=' + em : '') } }) }).catch(function(){});
+  } catch (e) {}
+}
 document.addEventListener('DOMContentLoaded', function(){
+  gView();
   seg('g-dogs', 'dogs'); seg('g-freq', 'freq'); seg('g-amt', 'amt'); seg('g-who', 'who');
   Array.prototype.forEach.call($('g-who').querySelectorAll('button'), function(b){ b.addEventListener('click', gWho); });
   Array.prototype.forEach.call(document.querySelectorAll('input[name=kind]'), function(r){ r.addEventListener('change', gWho); });

@@ -2801,7 +2801,11 @@ var BLAST_MAX = 60, BLAST_SUBJECT_MAX = 150, BLAST_BODY_MAX = 6000, BLAST_HTML_M
    message, so Outlook shows it without asking to download pictures.
    Nothing but our own pictures can be attached this way. */
 function htmlEsc_(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
-function fillBlastHtml_(html, r) { return fillBlast_(html, { first: htmlEsc_(String(r.first || '').trim() || 'there'), price: htmlEsc_(r.price), plan: htmlEsc_(r.plan) }); }
+function fillBlastHtml_(html, r) {
+  // {code}: the recipient's click code from the tracker, ten hex characters or nothing
+  var code = /^[0-9a-f]{10}$/.test(String(r.code || '')) ? String(r.code) : '';
+  return fillBlast_(html, { first: htmlEsc_(String(r.first || '').trim() || 'there'), price: htmlEsc_(r.price), plan: htmlEsc_(r.plan) }).split('{code}').join(code);
+}
 function blastImages_(list) {
   var out = [];
   (Array.isArray(list) ? list : []).slice(0, 3).forEach(function(im) {

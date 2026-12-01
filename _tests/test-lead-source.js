@@ -99,6 +99,13 @@ for (const [name, o, src, how] of [
   const r = classify(o);
   ok(name + ' -> ' + src, r.src === src && r.how === how, 'got ' + r.src + ' / ' + r.how);
 }
+// the email click code: ten hex characters from the link, kept for the visit, anything else ignored
+{
+  const run = (search) => { const s = {}, mem = { getItem: k => (k in s ? s[k] : null), setItem: (k, v) => { s[k] = String(v); }, removeItem: k => { delete s[k]; } };
+    return new Function('location', 'document', 'navigator', 'sessionStorage', 'localStorage', 'URL', SRC + '\nreturn [clppsLeadSource(), clppsLeadEm()];')({ search, hash: '', pathname: '/' }, { referrer: '' }, { userAgent: '' }, mem, mem, URL); };
+  ok('an email link carries who it was sent to as a ten-character code', run('?utm_source=email&utm_campaign=gift26&e=0a1b2c3d4e').join() === 'Email,0a1b2c3d4e');
+  ok('anything that is not exactly ten hex characters is ignored: no phone number with its 1, no address, no unfilled slot, no script', run('?utm_source=email&e=16363750001')[1] === '' && run('?utm_source=email&e=jesse@x.co')[1] === '' && run('?utm_source=email&e={code}')[1] === '' && run('?e=<script>')[1] === '');
+}
 // the first answer sticks for the whole visit
 {
   const store = {};

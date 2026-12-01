@@ -442,6 +442,7 @@
           <button class="copybtn" id="de-send" onclick="designSend(false)" style="background:#188663;color:#fff;border-color:#188663;">Send</button>
         </div>
         <div id="de-status" style="font-size:12px;color:#555;margin-top:6px;line-height:1.5;"></div>
+        <div id="de-stats"></div>
       </div>
       <label style="display:flex;align-items:flex-start;gap:8px;background:#F3F8F5;border-radius:10px;padding:9px 12px;font-size:12.5px;margin-bottom:10px;"><input type="checkbox" id="fu-auto-box" onchange="toggleFuEmails(this.checked)" style="margin-top:3px;"><span><strong>Automatic follow-ups for quotes that went quiet.</strong> <span class="office-note" style="color:#b45309;"></span> Two days after a quote with no answer, a short email from Jesse with their price; one more at six days; then it stops. It also stops the moment they accept, decline, get a call or a text, or ask to be left alone. Sent from the business account each morning at 9. <span id="fu-stat" style="color:#0F6E56;"></span></span></label>
       <label style="display:flex;align-items:flex-start;gap:8px;background:#F3F8F5;border-radius:10px;padding:9px 12px;font-size:12.5px;margin-bottom:10px;"><input type="checkbox" id="we-auto-box" onchange="toggleWelcomeEmails(this.checked)" style="margin-top:3px;"><span><strong>Welcome sequence for new customers.</strong> <span class="office-note" style="color:#b45309;"></span> The day after someone starts, a what-to-expect email with their day and how to reach us. A month in, a how-are-we-doing with the Google review link (counts as the review ask, so the card does not ask again). Nothing for paused customers or opt-outs. <span id="we-stat" style="color:#0F6E56;"></span></span></label>
@@ -711,7 +712,7 @@ function numbersOpen(){
    that was already live looked as if it had not worked. BUILD is stamped
    into this file and into version.json by tools/stamp-assets.py; when the
    two differ, a bar across the top offers the reload. */
-var BUILD = '97afb9e6';
+var BUILD = 'e017edd4';
 function checkBuild(){
   try {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; })
@@ -4162,6 +4163,53 @@ var EMAIL_DESIGNS = [
     close: 'It takes about two minutes, and they will think of you every time they walk outside.' }
 ];
 var designKey = '', designGroups = {};
+/* WHO CLICKED. Every link in a designed email carries &e=<code>: ten hex
+   characters made from the design, the card and the tracker password, so it
+   means nothing to anyone else and holds no name, phone or address. The
+   site notes the code on the visit; here it is turned back into the person. */
+function designCode(l, d){
+  var s = String(KEY || '') + '|' + d.key + '|' + String(l.id || ''), h1 = 0xdeadbeef ^ s.length, h2 = 0x41c6ce57 ^ s.length;
+  for (var i = 0; i < s.length; i++){ var c = s.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909); h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (('00000000' + (h2 >>> 0).toString(16)).slice(-8) + ('00000000' + (h1 >>> 0).toString(16)).slice(-8)).slice(0, 10);
+}
+function dsPage(n){ n = String(n || ''); return n === 'home' ? 'home page' : n === 'quote' ? 'quote form' : /^gift-/.test(n) ? 'gift page' : /^city-/.test(n) ? n.slice(5).replace(/-/g, ' ') + ' page' : n; }
+function designLink(url){ return url + (url.indexOf('?') >= 0 ? '&' : '?') + 'e={code}'; }
+/* What came of a designed email: who it went to, who clicked through to the
+   site, what they looked at, who ordered, who opted out. Opens are not
+   counted: the picture travels inside the email so Outlook shows it without
+   asking, which leaves nothing for an open to be measured by. */
+function designStats(d){
+  var got = leads.filter(function(l){ return isLead(l) && emailedTags(fuParse(l.crmnotes)).indexOf(d.key) >= 0; });
+  if (!got.length) return null;
+  var when = ''; got.forEach(function(l){ var m = String(fuParse(l.crmnotes).em || '').match(new RegExp('(?:^|,)' + d.key + '@(\\d{4}-\\d\\d-\\d\\d)')); if (m && (!when || m[1] < when)) when = m[1]; });
+  var byCode = {}; got.forEach(function(l){ byCode[designCode(l, d)] = l; });
+  var clicks = {}, pages = {}, other = {};
+  views.forEach(function(v){
+    if (String(v.created || '').slice(0, 10) < when) return;
+    var n = String(v.notes || ''), em = (n.match(/\bem=([0-9a-f]{10})\b/) || [])[1], l = em && byCode[em];
+    if (l){ var c = clicks[l.id] = clicks[l.id] || { l: l, first: String(v.created), pages: {} }; if (String(v.created) < c.first) c.first = String(v.created); c.pages[v.name] = 1; pages[v.name] = (pages[v.name] || 0) + 1; }
+    else if (!em && /^email$/i.test(String(v.service || '')) && v.yard) other[v.yard] = 1;   // a forwarded email, or one sent before codes existed
+  });
+  var mails = {}; got.forEach(function(l){ mails[String(l.email || '').trim().toLowerCase()] = 1; });
+  var dealKey = d.cta ? (d.cta.url.match(/utm_campaign=([a-z0-9-]+)/) || [])[1] || '' : '';
+  var orders = leads.filter(function(l){ if (!isLead(l) || String(l.created || '').slice(0, 10) < when) return false; var f = fuParse(l.crmnotes);
+    return (dealKey && f.camp === dealKey) || (/^email$/i.test(f.src || '') && mails[String(l.email || '').trim().toLowerCase()]); });
+  var stopped = got.filter(function(l){ var n = fuParse(l.crmnotes).noem; return /^\d{4}-/.test(n) && n >= when; });
+  return { sent: got.length, when: when, clickers: Object.keys(clicks).map(function(k){ return clicks[k]; }).sort(function(a, b){ return a.first < b.first ? -1 : 1; }), pages: pages, other: Object.keys(other).length, orders: orders, stopped: stopped };
+}
+function renderDesignStats(){
+  var box = document.getElementById('de-stats'); if (!box) return;
+  var d = designOf(), s = designStats(d);
+  if (!s){ box.innerHTML = ''; return; }
+  var pct = function(n){ return s.sent ? ' (' + Math.round(100 * n / s.sent) + '%)' : ''; }, tile = function(n, label, sub){ return '<div style="flex:1 1 72px;background:#fff;border:1px solid #E4D6BE;border-radius:10px;padding:8px 6px;text-align:center;"><div style="font-size:19px;font-weight:800;color:#0F6E56;">' + n + '</div><div style="font-size:11px;color:#555;line-height:1.3;">' + label + (sub ? '<br><span style="color:#9aa5a0;">' + sub + '</span>' : '') + '</div></div>'; };
+  var pg = Object.keys(s.pages).sort(function(a, b){ return s.pages[b] - s.pages[a]; }).map(function(k){ return esc(dsPage(k)) + ' ' + s.pages[k]; }).join(' &middot; ');
+  box.innerHTML = '<div style="font-weight:800;font-size:13px;margin:12px 0 6px;">&#128202; Results: sent ' + esc(s.when) + '</div>' +
+    '<div style="display:flex;gap:6px;flex-wrap:wrap;">' + tile(s.sent, 'sent') + tile(s.clickers.length, 'clicked' + pct(s.clickers.length)) + tile(s.orders.length, 'ordered or asked') + tile(s.stopped.length, 'opted out' + pct(s.stopped.length)) + '</div>' +
+    (s.clickers.length ? '<div class="sub" style="margin:8px 0 3px;">Who clicked, first to last' + (pg ? ' &middot; pages: ' + pg : '') + '</div>' + s.clickers.map(function(c){ return '<div class="bar ds-row"><span style="flex:1;font-size:12.5px;"><strong>' + esc(c.l.name || '') + '</strong> <span class="sub">' + esc(String(c.first).slice(0, 10)) + ' &middot; ' + Object.keys(c.pages).map(function(k){ return esc(dsPage(k)); }).join(', ') + '</span></span><a href="#card-' + esc(c.l.id) + '" onclick="document.getElementById(\'search\').value=\'' + esc(String(c.l.name || '').replace(/[\'"\\]/g, '')) + '\';render();toggleBlast();" style="font-size:12px;color:#0F6E56;font-weight:700;">Open card</a></div>'; }).join('') : '<div class="sub" style="margin-top:8px;">Nobody has clicked through with a personal link yet.</div>') +
+    (s.other ? '<div class="sub" style="margin-top:6px;">' + s.other + ' more visit' + (s.other === 1 ? '' : 's') + ' came from an email link with no personal code (an email sent before codes were added, or one that was forwarded).</div>' : '') +
+    '<div class="sub" style="margin-top:6px;">Clicks are counted, opens are not: the picture travels inside the email, so there is nothing to measure an open by. A click is the dependable number anyway.</div>';
+}
 function designOf(){ return EMAIL_DESIGNS.filter(function(d){ return d.key === designKey; })[0] || EMAIL_DESIGNS[0]; }
 function designPick(k){
   designKey = k; var d = designOf();
@@ -4186,15 +4234,15 @@ function designHtml(d, w, heroSrc){
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#F3EEE6" style="background-color:#F3EEE6;"><tr><td align="center" style="padding:18px 10px;">' +
     '<!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" align="center"><tr><td><![endif]-->' +
     '<table role="presentation" class="de-wrap" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#FFFFFF" style="width:100%;max-width:600px;background-color:#FFFFFF;border-radius:14px;overflow:hidden;">' +
-    '<tr><td bgcolor="' + d.accent + '" style="background-color:' + d.accent + ';font-size:0;line-height:0;">' + (d.cta ? '<a href="' + esc(d.cta.url) + '" style="text-decoration:none;">' : '') + '<img src="' + esc(heroSrc) + '" width="600" alt="' + esc(d.heroAlt) + '" style="display:block;width:100%;max-width:600px;height:auto;border:0;outline:none;text-decoration:none;' + S + 'font-size:24px;line-height:60px;color:#FFFFFF;text-align:center;">' + (d.cta ? '</a>' : '') + '</td></tr>' +
+    '<tr><td bgcolor="' + d.accent + '" style="background-color:' + d.accent + ';font-size:0;line-height:0;">' + (d.cta ? '<a href="' + esc(designLink(d.cta.url)) + '" style="text-decoration:none;">' : '') + '<img src="' + esc(heroSrc) + '" width="600" alt="' + esc(d.heroAlt) + '" style="display:block;width:100%;max-width:600px;height:auto;border:0;outline:none;text-decoration:none;' + S + 'font-size:24px;line-height:60px;color:#FFFFFF;text-align:center;">' + (d.cta ? '</a>' : '') + '</td></tr>' +
     '<tr><td class="de-pad" style="padding:30px 40px 6px 40px;"><h1 class="de-h1" style="margin:0 0 14px;' + S + 'font-size:31px;line-height:38px;font-weight:bold;color:' + d.accent + ';">' + esc(w.head) + '</h1>' + para(w.intro) + '</td></tr>' +
     (rowHtml ? '<tr><td class="de-pad" style="padding:8px 40px 8px 40px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="' + d.soft + '" style="background-color:' + d.soft + ';border:1px solid ' + d.line + ';border-radius:12px;"><tr><td style="padding:20px 20px 22px 20px;">' +
       '<div style="' + F + 'font-size:12px;line-height:16px;letter-spacing:2px;font-weight:bold;color:' + d.accent + ';text-transform:uppercase;padding-bottom:14px;">' + esc(d.boxTitle) + '</div>' +
       '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">' + rowHtml + '</table></td></tr></table></td></tr>' : '') +
     '<tr><td class="de-pad" style="padding:18px 40px 6px 40px;">' + para(w.close) + '<p style="margin:14px 0 0;' + S + 'font-size:18px;line-height:26px;font-style:italic;color:#2b2b2b;">&mdash; The CL Professional Pet Services team</p></td></tr>' +
-    '<tr><td class="de-pad" align="center" style="padding:22px 40px 30px 40px;"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="' + (d.cta ? d.accent : '#188663') + '" style="background-color:' + (d.cta ? d.accent : '#188663') + ';border-radius:30px;"><a href="' + esc(d.cta ? d.cta.url : 'sms:+16363754342') + '" style="display:inline-block;padding:' + (d.cta ? '15px 34px' : '13px 30px') + ';' + F + 'font-size:' + (d.cta ? '17px' : '16px') + ';line-height:20px;font-weight:bold;color:#FFFFFF;text-decoration:none;">' + esc(d.cta ? d.cta.label : 'Text us: (636) 375-4342') + '</a></td></tr></table>' +
+    '<tr><td class="de-pad" align="center" style="padding:22px 40px 30px 40px;"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="' + (d.cta ? d.accent : '#188663') + '" style="background-color:' + (d.cta ? d.accent : '#188663') + ';border-radius:30px;"><a href="' + esc(d.cta ? designLink(d.cta.url) : 'sms:+16363754342') + '" style="display:inline-block;padding:' + (d.cta ? '15px 34px' : '13px 30px') + ';' + F + 'font-size:' + (d.cta ? '17px' : '16px') + ';line-height:20px;font-weight:bold;color:#FFFFFF;text-decoration:none;">' + esc(d.cta ? d.cta.label : 'Text us: (636) 375-4342') + '</a></td></tr></table>' +
       (d.cta ? '<div style="' + F + 'font-size:13px;line-height:20px;color:#707070;padding-top:10px;">or call or text <a href="tel:+16363754342" style="color:#0F6E56;text-decoration:none;font-weight:bold;">(636) 375-4342</a></div>' : '') + '</td></tr>' +
-    '<tr><td bgcolor="#0F6E56" align="center" style="background-color:#0F6E56;padding:20px 30px;' + F + 'font-size:12.5px;line-height:19px;color:#D7EDE5;">CL Professional Pet Services LLC &middot; St. Peters, MO<br><a href="tel:+16363754342" style="color:#FFFFFF;text-decoration:none;">(636) 375-4342</a> &middot; <a href="https://clpropetservices.com/?utm_source=email&amp;utm_campaign=' + esc(d.key) + '" style="color:#FFFFFF;text-decoration:underline;">clpropetservices.com</a><br><span style="color:#A9D3C6;">' + esc(d.why || 'You are getting this because you are a customer of ours.') + ' Reply STOP and we will leave you off emails like this one.</span></td></tr>' +
+    '<tr><td bgcolor="#0F6E56" align="center" style="background-color:#0F6E56;padding:20px 30px;' + F + 'font-size:12.5px;line-height:19px;color:#D7EDE5;">CL Professional Pet Services LLC &middot; St. Peters, MO<br><a href="tel:+16363754342" style="color:#FFFFFF;text-decoration:none;">(636) 375-4342</a> &middot; <a href="https://clpropetservices.com/?utm_source=email&amp;utm_campaign=' + esc(d.key) + '&amp;e={code}" style="color:#FFFFFF;text-decoration:underline;">clpropetservices.com</a><br><span style="color:#A9D3C6;">' + esc(d.why || 'You are getting this because you are a customer of ours.') + ' Reply STOP and we will leave you off emails like this one.</span></td></tr>' +
     '</table><!--[if mso]></td></tr></table><![endif]--></td></tr></table></body></html>';
 }
 /* Active customers with a usable address, once per address, not already sent this design. */
@@ -4216,7 +4264,8 @@ function designAudience(){
 function designPreview(){
   var fr = document.getElementById('de-preview'); if (!fr) return;
   var d = designOf(), w = designWords(), a = designAudience(), first = a.list[0] ? blastFields(a.list[0]).first : 'Jesse';
-  fr.srcdoc = fillBlast(designHtml(d, w, '/email/' + d.hero), { first: esc(first) });
+  fr.srcdoc = fillBlast(designHtml(d, w, '/email/' + d.hero), { first: esc(first) }).split('{code}').join('');
+  renderDesignStats();
   var btn = document.getElementById('de-send'), tb = document.getElementById('de-test'), ok = !!(w.subject && w.head) && officeMail === true && !blastBusy;
   var onlyActive = Object.keys(designGroups).filter(function(k){ return designGroups[k]; }).join() === 'active';
   if (btn){ btn.textContent = 'Send to ' + a.list.length + (onlyActive ? ' active customer' + (a.list.length === 1 ? '' : 's') : (a.list.length === 1 ? ' person' : ' people')); btn.disabled = !ok || !a.list.length; }
@@ -4254,7 +4303,7 @@ function designSend(test){
   if (!a.list.length) return;
   if (!confirm('Send “' + fillBlast(w.subject, blastFields(a.list[0])) + '” to ' + a.list.length + ' ' + (a.list.length === 1 ? 'person' : 'people') + ' now? Each gets their own email from ' + (officeFrom || 'the office mailbox') + '.')) return;
   blastBusy = true; designPreview();
-  var todo = a.list.map(blastFields), i = 0, sent = 0, failed = [], stopped = false, today = new Date().toISOString().slice(0, 10);
+  var todo = a.list.map(function(l){ var f = blastFields(l); f.code = designCode(l, d); return f; }), i = 0, sent = 0, failed = [], stopped = false, today = new Date().toISOString().slice(0, 10);
   var next = function(){
     if (i >= todo.length || stopped){
       blastBusy = false; saveLocal(); render(); designPreview();

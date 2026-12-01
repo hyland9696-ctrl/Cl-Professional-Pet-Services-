@@ -868,6 +868,10 @@ function build(leadRows){
   deN = sentMs().length;
   const deBad = DE({ test: true, images: [{ cid:'hero', url:'https://evil.example/x.gif' }] }), deGone = DE({ test: true, images: [{ cid:'hero', url:'https://clpropetservices.com/email/missing.gif' }] }), deBig = DE({ test: true, html: new Array(15002).join('x') });
   ok('only pictures from our own /email/ folder are allowed; a missing picture or an oversized email stops the send and says why', deBad.ok === false && /picture not allowed/.test(deBad.error) && deGone.ok === false && /picture not found \(404\)/.test(deGone.error) && deBig.ok === false && /too (large|big)/.test(deBig.error) && sentMs().length === deN, JSON.stringify([deBad, deGone, deBig]));
+  { const h2 = '<a href="https://clpropetservices.com/gift/?utm_source=email&e={code}">x</a>';
+    DE({ html: h2, tag: 'codetest', to: [{ id:'goodgreg', email:'greg@gmail.com', first:'Greg', code:'0a1b2c3d4e' }] }); const m1 = msCalls.filter(c => c.body && c.body.message).pop().body.message.body.content;
+    DE({ html: h2, tag: 'codetest2', to: [{ id:'goodgreg', email:'greg@gmail.com', first:'Greg', code:'"><script>' }] }); const m2 = msCalls.filter(c => c.body && c.body.message).pop().body.message.body.content;
+    ok('each email carries its own click code in the links; anything that is not ten hex characters is dropped, never written into the email', /&e=0a1b2c3d4e"/.test(m1) && /&e="/.test(m2) && !/script/.test(m2), m1 + ' | ' + m2); }
   ok('a wrong password cannot send it', DE({ test: true, key: 'nope' }).ok === false);
 }
 done();

@@ -166,6 +166,11 @@ function clppsLeadSource(){
    for the visit so the quote they go on to ask for carries it. */
 (function(){ try { var r = clppsParam('ref').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 30); if (r) clppsStore('lead_ref', r); } catch (e) {} })();
 function clppsLeadRef(){ try { return clppsStore('lead_ref') || ''; } catch (e) { return ''; } }
+/* A link in one of our designed emails carries &e=<code>: ten hex characters
+   that mean nothing outside the tracker, which can turn them back into the
+   person the email went to. Never a name, a phone number or an address. */
+(function(){ try { var c = clppsParam('e').toLowerCase(); if (/^[0-9a-f]{10}$/.test(c)) clppsStore('lead_em', c); } catch (e) {} })();
+function clppsLeadEm(){ try { var c = clppsStore('lead_em') || ''; return /^[0-9a-f]{10}$/.test(c) ? c : ''; } catch (e) { return ''; } }
 /* the quote page says a word to somebody who came through a customer's link */
 try { document.addEventListener('DOMContentLoaded', function(){ try { var n = document.getElementById('ref-note'); if (n && clppsLeadRef()) n.style.display = 'block'; } catch (e) {} }); } catch (e) {}
 /* The campaign and ad names remembered for this visit, or ''. */

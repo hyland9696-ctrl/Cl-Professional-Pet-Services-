@@ -11,18 +11,22 @@ const { ok, done } = reporter();
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 } }), p = await ctx.newPage();
     const errs = []; p.on('pageerror', e => errs.push(e.message));
     await p.clock.install({ time: new Date(when) });
-    const posts = [], mails = []; let fail = false;
+    const posts = [], mails = [], seen = []; let fail = false;
     stubNetwork(p, {});
-    await p.route('**/script.google.com/**', r => { let body = {}; try { body = JSON.parse(r.request().postData() || '{}'); } catch (e) {} if (body.lead) posts.push(body.lead); return fail ? r.abort() : r.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true }) }); });
+    await p.route('**/script.google.com/**', r => { let body = {}; try { body = JSON.parse(r.request().postData() || '{}'); } catch (e) {} if (body.lead) (body.lead.type === 'VIEW' ? seen : posts).push(body.lead); return fail ? r.abort() : r.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true }) }); });
     await p.route('**/formsubmit.co/**', r => { try { mails.push(JSON.parse(r.request().postData() || '{}')); } catch (e) {} r.fulfill({ contentType: 'application/json', body: '{"success":"true"}' }); });
     await p.goto(ORIGIN + (path || '/gift/week1/') + '?utm_source=email&utm_campaign=gift-week1'); await p.waitForTimeout(700);
-    return { ctx, p, errs, posts, mails, setFail: v => { fail = v; } };
+    return { ctx, p, errs, posts, mails, seen, setFail: v => { fail = v; } };
   };
   const sum = async (p) => (await p.textContent('#g-sum')).replace(/\s+/g, ' ');
 
   /* ---- during the deal: Sunday before Cyber Monday ---- */
   {
-    const { ctx, p, errs, posts, mails, setFail } = await open('2026-11-29T18:00:00Z');
+    const { ctx, p, errs, posts, mails, seen, setFail } = await open('2026-11-29T18:00:00Z');
+    {
+      const v = seen;
+      ok('opening the page is logged once as a visit to that deal, from Email, with nothing personal in it', v.length === 1 && v[0].name === 'gift-week1' && v[0].service === 'Email' && /^how=utm:email$/.test(v[0].notes) && !v[0].phone && !v[0].email && !!v[0].yard, JSON.stringify(v));
+    }
     ok('the flyer is the top of the page and the deadline is stated', (await p.getAttribute('img.hero', 'src')) === '/email/gift-2026.jpg' && /Cyber Monday price: good through December 31/.test(await p.textContent('#dead')));
     ok('no price until there is a ZIP', /Enter the yard’s ZIP code/.test(await sum(p)));
     await p.fill('#g-zip', '63376'); await p.waitForTimeout(200);

@@ -141,6 +141,26 @@ const { ok, done } = reporter();
     const sp = posts.filter(x => x.action === 'blast').pop();
     ok('Send goes to the active customer, by id and first name, under the design\'s name', !sp.test && sp.tag === 'thanksgiving26' && sp.to.length === 1 && sp.to[0].id === 'a1' && sp.to[0].email === 'ann@gmail.com' && sp.to[0].first === 'Active', JSON.stringify(sp.to));
     ok('afterwards it says how many went, the card carries the date, and a second press reaches nobody', /1 sent\./.test(await p.textContent('#de-status')) && /Send to 0 active customers/.test(await p.textContent('#de-send')) && await p.$eval('#de-send', e => e.disabled) && await p.evaluate(() => /thanksgiving26@\d{4}-\d\d-\d\d/.test(fuParse(leads.filter(l => l.id === 'a1')[0].crmnotes).em)), await p.textContent('#de-status'));
+    {
+      const R2 = await p.evaluate(() => {
+        designPick('gift26'); const d = designOf(), ann = leads.filter(l => l.id === 'a1')[0], gus = leads.filter(l => l.id === 'g1')[0], code = designCode(ann, d);
+        const html = designHtml(d, { subject: d.subject, head: d.head, intro: d.intro, rows: d.rows, close: d.close }, 'cid:hero');
+        const today = new Date().toISOString().slice(0, 10);
+        [ann, gus].forEach(l => { const m = fuParse(l.crmnotes); m.em = (m.em ? m.em + ',' : '') + 'gift26@' + today; l.crmnotes = fuCompose(m); });
+        const before = designStats(d);
+        views.push({ id: 'vx1', type: 'VIEW', name: 'gift-week1', yard: 'sx1', service: 'Email', notes: 'how=utm:email em=' + code, created: new Date().toISOString() });
+        views.push({ id: 'vx2', type: 'VIEW', name: 'quote', yard: 'sx1', service: 'Email', notes: 'how=utm:email em=' + code, created: new Date().toISOString() });
+        views.push({ id: 'vx3', type: 'VIEW', name: 'home', yard: 'sx9', service: 'Email', notes: 'how=utm:email', created: new Date().toISOString() });
+        views.push({ id: 'vx4', type: 'VIEW', name: 'home', yard: 'sx8', service: 'Email', notes: 'how=utm:email em=ffffffffff', created: new Date().toISOString() });
+        const s = designStats(d); designPreview();
+        return { code, same: designCode(ann, d) === code, other: designCode(gus, d), thx: designCode(ann, EMAIL_DESIGNS[0]), links: (html.match(/href="[^"]*"/g) || []).filter(h => /clpropetservices\.com/.test(h)), before: before.clickers.length, sent: s.sent, who: s.clickers.map(c => c.l.name + ':' + Object.keys(c.pages).join('+')), other2: s.other, text: document.getElementById('de-stats').textContent.replace(/\s+/g, ' ') };
+      });
+      ok('each person\'s click code is ten hex characters, the same every time, different per person and per email, and never their id or phone', /^[0-9a-f]{10}$/.test(R2.code) && R2.same && R2.other !== R2.code && R2.thx !== R2.code && !/a1|6363750009/.test(R2.code), JSON.stringify(R2));
+      ok('every link to our site in the email carries the code slot and the email tag', R2.links.length >= 3 && R2.links.every(h => /utm_source=email/.test(h) && /e=\{code\}/.test(h)), R2.links.join(' '));
+      ok('results: who it went to, who clicked and what they looked at; a code that matches nobody is nobody; an email click with no code is counted apart', R2.before === 0 && R2.sent === 2 && R2.who.join() === 'Active Ann:gift-week1+quote' && R2.other2 === 1, JSON.stringify(R2));
+      ok('the Results panel shows it as tiles and names, and says plainly that opens are not counted', /Results: sent \d{4}-\d\d-\d\d/.test(R2.text) && /2\s*sent/.test(R2.text) && /1\s*clicked \(50%\)/.test(R2.text) && /Active Ann/.test(R2.text) && /gift page, quote form/.test(R2.text) && /opens are not/.test(R2.text), R2.text);
+      await p.evaluate(() => designPick('thanksgiving26')); await p.waitForTimeout(150);
+    }
     ok('the panel still fits the phone', await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   }
   ok('no page errors', errs.length === 0, errs.join('; '));
