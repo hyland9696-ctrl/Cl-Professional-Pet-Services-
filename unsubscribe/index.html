@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Email preferences | CL Professional Pet Services</title>
+<link rel="icon" type="image/png" href="/images/logo.png">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1a1a1a;background:#f4f6f5;line-height:1.6;}
+.top{background:#fff;border-bottom:1px solid #e8e8e8;padding:14px 20px;}
+.top a{color:inherit;text-decoration:none;display:flex;align-items:center;gap:10px;}
+.top img{width:42px;height:42px;object-fit:contain;}
+.top b{font-size:14px;display:block;}
+.top small{font-size:11px;color:#707070;}
+.wrap{max-width:480px;margin:0 auto;padding:28px 18px 60px;}
+.card{background:#fff;border-radius:18px;box-shadow:0 6px 28px rgba(0,0,0,.08);padding:26px 22px;text-align:center;}
+h1{font-size:22px;margin-bottom:8px;}
+p{font-size:15px;color:#444;}
+.go{display:block;width:100%;background:#1a1a1a;color:#fff;border:none;border-radius:30px;padding:15px;font-size:16px;font-weight:700;font-family:inherit;cursor:pointer;margin-top:18px;min-height:50px;}
+.go:disabled{background:#9aa5a0;}
+.keep{display:block;margin-top:14px;font-size:14px;color:#0F6E56;font-weight:600;}
+.fine{font-size:12.5px;color:#707070;margin-top:16px;}
+</style>
+</head>
+<body>
+<div class="top"><a href="/"><img src="/images/logo.png" alt="CL Professional Pet Services"><span><b>CL Professional Pet Services</b><small>Pet waste management</small></span></a></div>
+<div class="wrap"><div class="card" id="box"></div></div>
+<script>
+/* The Unsubscribe link in our emails lands here: /unsubscribe/?d=<email name>&e=<code>.
+   The code is ten hex characters that only the script can turn back into a
+   person. Nothing happens until they press the button, so a mail scanner
+   that merely opens the link takes nobody off the list. The script answers
+   the same whether or not the code matched, so this page cannot be used to
+   find out who is on the list. */
+var CRM = 'https://script.google.com/macros/s/AKfycbzyQ1guq2GPodjaO0fM-qeO5tez3irnCqYPZpUKnc5Ine3x4DhVhZz5WNcDmZgJzdEsKg/exec';
+(function(){
+  var q = new URLSearchParams(location.search), code = String(q.get('e') || '').toLowerCase(), design = String(q.get('d') || '').toLowerCase(), box = document.getElementById('box');
+  var call = 'Call or text <a href="tel:+16363754342" style="color:#0F6E56;font-weight:700;">(636) 375-4342</a>';
+  if (!/^[0-9a-f]{10}$/.test(code) || !/^[a-z0-9-]{1,24}$/.test(design)){
+    box.innerHTML = '<h1>This link is missing its code</h1><p>Open the Unsubscribe link straight from the email, or just reply STOP to it and we will take you off by hand.</p><p class="fine">' + call + ' if you need us.</p>';
+    return;
+  }
+  box.innerHTML = '<h1>Stop emails from us?</h1><p>You will no longer get promotions or announcements by email from CL Professional Pet Services.</p><p class="fine">If you are a customer, invoices and anything about your own service still reach you.</p>' +
+    '<button class="go" id="go">Yes, unsubscribe me</button><a class="keep" href="/">No, keep me on the list</a>';
+  document.getElementById('go').addEventListener('click', function(){
+    var b = this; b.disabled = true; b.textContent = 'One moment\u2026';
+    fetch(CRM, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action: 'unsub', code: code, design: design }) })
+      .then(function(r){ return r.json(); })
+      .then(function(d){ if (!d || d.ok === false) throw new Error('busy');
+        box.innerHTML = '<div style="font-size:44px;line-height:1;">&#9989;</div><h1 style="margin-top:8px;">You are unsubscribed</h1><p>We will not email you promotions or announcements again.</p><p class="fine">Changed your mind, or pressed this by mistake? ' + call + ' and we will put you back.</p>'; })
+      .catch(function(){ b.disabled = false; b.textContent = 'Yes, unsubscribe me';
+        box.insertAdjacentHTML('beforeend', '<p class="fine" style="color:#b3261e;">That did not go through. Try again in a minute, or reply STOP to the email.</p>'); });
+  });
+})();
+</script>
+</body>
+</html>

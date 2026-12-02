@@ -41,7 +41,10 @@ function install() {
   if (!sgHookWord_()) L('   Note: no SG_HOOK, so the Sweep&Go webhook will be refused until one is set.');
   if (/no-key-set/.test(pin_())) L('   Note: no TRACKER_KEY, so nobody can open the tracker until one is set.');
   var who;
-  try { who = sgFetch_('/api/v2/welcome'); } catch (e) { L('STOP: Sweep&Go did not accept the token: ' + e.message + '. Make a new token in Sweep&Go, put it in INSTALL.SG_TOKEN, run install again. Nothing was written.'); return { ok:false, step:'token', error: e.message }; }
+  try { who = sgFetch_('/api/v2/welcome'); } catch (e) {
+    // "Too Many Attempts" is Sweep&Go asking for a pause, not a bad token
+    if (/\b429\b|too many/i.test(String(e && e.message))) { L('STOP: Sweep&Go is busy and asked us to slow down ("too many attempts"). Your token is FINE: do not make a new one. Step 1 above was saved. Nothing else needs doing for an ordinary code update; if this was a first-time set-up, wait an hour and run install once more.'); return { ok:false, step:'busy' }; }
+    L('STOP: Sweep&Go did not accept the token: ' + e.message + '. Make a new token in Sweep&Go, put it in INSTALL.SG_TOKEN, run install again. Nothing was written.'); return { ok:false, step:'token', error: e.message }; }
   L('2. Sweep&Go accepts the token.');
   setupSweepAndGo();
   L('3. Jobs scheduled: the customer sync at 4am daily, the invoice pull right after it (and the mileage log back to last January, a hundred days a run), the Monday 7am push, the 9am daily emails, the hourly and 5pm lead nudges, the month in review on the 1st, the year in review each January. The FIRST sync starts by itself in about a minute and the invoice history a minute after that, each in its own window. In five minutes pick sgStatus and press Run to read the result.');
@@ -629,7 +632,7 @@ function list_(p) {
       leads.push(o);
     }
     leads.reverse(); // newest first
-    return json_({ok:true, leads:leads, windowDays: days > 0 ? days : null, olderRowsSkipped: skipped, delta: !!since, since: since || null, me: { name: me.name, role: me.role }});
+    return json_({ok:true, leads:leads, windowDays: days > 0 ? days : null, olderRowsSkipped: skipped, delta: !!since, since: since || null, me: { name: me.name, role: me.role }, mailSalt: me.role === 'tech' ? '' : mailSalt_()});
   }
 }
 
@@ -699,6 +702,7 @@ function doPost(e) {
     try { return json_(sgSync()); } catch (e2) { return json_({ok:false, error:String(e2 && e2.message || e2).slice(0, 200)}); }
   }
 
+  if (body.action === 'unsub') return json_(unsub_(body));
   if (body.action === 'lead' && body.lead) {
     var l = body.lead;
     if (typeof l !== 'object') return json_({ok:false});
@@ -753,13 +757,14 @@ function doPost(e) {
     }));
     try { notifyLead_(l); } catch (e) {}
     try { pushLead_(l); } catch (e) {}
+    var giftMail = false; try { giftMail = giftConfirm_(l); } catch (e5) {}
     if (String(l.type) === 'CONFIG') { try { CacheService.getScriptCache().remove('public_stats'); } catch (e) {} }
     // an acceptance, and the office has switched on automatic sign-up:
     // put them in Sweep&Go now, if Sweep&Go's own price agrees with the quote
     if ((t0 === 'ACTIVATE' || t0 === 'AUTH') && cfg_('sg_auto_create') === 'on') {
       try { sgCreate_(t0 === 'AUTH' ? String(l.zip || '') : String(l.id || ''), false); } catch (e4) {}
     }
-    return json_({ok:true});
+    return json_(giftMail ? {ok:true, confirmed:true} : {ok:true});
   }
 
   if (body.action === 'quota') {
@@ -1752,13 +1757,17 @@ function payLink_() { var v = String(cfg_('pay_link') || '').trim(); return /^ht
    The fee is worked out and named here; Sweep&Go only collects it once the
    office adds it there as a one-time charge. */
 var LATE_FEE_PCT = 10, LATE_FEE_FLAT = 10, LATE_FEE_FROM = '2026-11-17';
+/* Jesse: "let's do 8 month late fee". The fee stops growing after eight
+   months past due: at most 80% of the invoice, or $80 on the old flat rule. */
+var LATE_FEE_MAX_MONTHS = 8;
 function lateFeeRule_(cd) { return cd && cd >= LATE_FEE_FROM ? 'pct' : 'flat'; }
 function lateFee_(amount, date, cd) {
   var months = Math.floor(ageDays_(date) / 30); if (!(months >= 1) || !(amount > 0)) return { months: 0, fee: 0, rule: lateFeeRule_(cd) };
   var rule = lateFeeRule_(cd);
-  return { months: months, fee: Math.round((rule === 'pct' ? amount * LATE_FEE_PCT / 100 * months : LATE_FEE_FLAT * months) * 100) / 100, rule: rule };
+  var billed = Math.min(months, LATE_FEE_MAX_MONTHS);
+  return { months: months, billed: billed, capped: months > LATE_FEE_MAX_MONTHS, fee: Math.round((rule === 'pct' ? amount * LATE_FEE_PCT / 100 * billed : LATE_FEE_FLAT * billed) * 100) / 100, rule: rule };
 }
-function lateFeeWhy_(f) { return (f.rule === 'pct' ? LATE_FEE_PCT + '% of the invoice' : '$' + LATE_FEE_FLAT) + ' for each month past due' + (f.months > 1 ? ', ' + f.months + ' months' : ''); }
+function lateFeeWhy_(f) { return (f.rule === 'pct' ? LATE_FEE_PCT + '% of the invoice' : '$' + LATE_FEE_FLAT) + ' for each month past due' + (f.months > LATE_FEE_MAX_MONTHS ? ', ' + LATE_FEE_MAX_MONTHS + ' months at most' : f.months > 1 ? ', ' + f.months + ' months' : ''); }
 function openInvoices_(lead) {
   var sh = billingSheet_(); if (sh.getLastRow() < 2) return [];
   var rows = sh.getRange(2, 1, sh.getLastRow() - 1, BILLING_HEADERS.length).getValues(), H = {}; BILLING_HEADERS.forEach(function(h, i) { H[h] = i; });
@@ -2653,7 +2662,8 @@ function audit_(me, action, id, detail) {
 }
 function activity_(body) {
   var sh = auditSheet_(), n = sh.getLastRow(); if (n < 2) return { ok:true, rows: [] };
-  var take = Math.min(150, n - 1), rows = sh.getRange(n - take + 1, 1, take, AUDIT_HEADERS.length).getValues().reverse();
+  // 150 was one busy afternoon; a week of history is the least that answers "who changed that?"
+  var take = Math.min(Math.max(50, Math.min(parseInt(body && body.limit, 10) || 1500, 3000)), n - 1), rows = sh.getRange(n - take + 1, 1, take, AUDIT_HEADERS.length).getValues().reverse();
   return { ok:true, rows: rows.map(function(r) { return { when: String(r[0]), who: String(r[1]), role: String(r[2]), action: String(r[3]), id: String(r[4]), detail: String(r[5]) }; }) };
 }
 /* the tech's start-of-day and end-of-day checklist */
@@ -2800,6 +2810,81 @@ var BLAST_MAX = 60, BLAST_SUBJECT_MAX = 150, BLAST_BODY_MAX = 6000, BLAST_HTML_M
    is fetched once from the site's own /email/ folder and sent INSIDE the
    message, so Outlook shows it without asking to download pictures.
    Nothing but our own pictures can be attached this way. */
+/* ---- THE CLICK CODE AND THE UNSUBSCRIBE LINK --------------------------
+   Every link in a designed email ends &e=<code>: ten hex characters made
+   from a salt only the script and the signed-in office know, the email's
+   name, and the card's id. The tracker makes the same code to say who
+   clicked; here it is used to take somebody off the list when they press
+   Unsubscribe, with nobody at the office touching anything. Jesse: STOP
+   replies were landing in Outlook and being passed on by hand.
+   designCode_ must stay identical to designCode() in the tracker. */
+function mailSalt_() { return hmacHex_(acctSecret_(), 'email-click-codes').slice(0, 24); }
+function hmacHex_(key, msg) {
+  return Utilities.computeHmacSha256Signature(String(msg), String(key)).map(function(b) { return ('0' + (b & 0xff).toString(16)).slice(-2); }).join('');
+}
+function designCode_(salt, design, id) {
+  var s = String(salt || '') + '|' + design + '|' + String(id || ''), h1 = 0xdeadbeef ^ s.length, h2 = 0x41c6ce57 ^ s.length;
+  for (var i = 0; i < s.length; i++) { var c = s.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909); h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (('00000000' + (h2 >>> 0).toString(16)).slice(-8) + ('00000000' + (h1 >>> 0).toString(16)).slice(-8)).slice(0, 10);
+}
+/* Anyone can call this: it comes from the link in the email. It can only
+   ever switch emails OFF, only for somebody that email was really sent to,
+   and it answers the same whether or not the code matched anyone. */
+function unsub_(body) {
+  var code = String(body.code || '').toLowerCase(), design = String(body.design || '').toLowerCase();
+  if (!/^[0-9a-f]{10}$/.test(code) || !/^[a-z0-9-]{1,24}$/.test(design)) return { ok:true };
+  if (floodGate_()) return { ok:false, error:'busy' };
+  var sh = sheet_(), data = sh.getDataRange().getValues(), idCol = HEADERS.indexOf('id'), nCol = HEADERS.indexOf('crmnotes'), eCol = HEADERS.indexOf('email'), tCol = HEADERS.indexOf('type');
+  var salt = mailSalt_(), hitId = '', hitEmail = '', seen = {};
+  for (var i = 1; i < data.length && !hitId; i++) {
+    var id = String(data[i][idCol] || ''); if (!id || seen[id]) continue; seen[id] = 1;
+    if (/^(VIEW|QVIEW|CONFIG|SPEND|AUTH|WAITLIST|OUTAREA)$/.test(String(data[i][tCol]))) continue;
+    if (designCode_(salt, design, id) === code) { hitId = id; }
+  }
+  if (!hitId) return { ok:true };
+  // only somebody this email actually went to
+  var sent = false;
+  for (var j = 1; j < data.length; j++) if (String(data[j][idCol]) === hitId) { if (String(data[j][nCol] || '').indexOf('[EM:' + design + '@') >= 0) sent = true; if (!hitEmail) hitEmail = String(data[j][eCol] || '').trim().toLowerCase(); }
+  if (!sent) return { ok:true };
+  var stamp = '[NOEM:' + new Date().toISOString().slice(0, 10) + '] ', n = 0;
+  for (var k = 1; k < data.length; k++) {
+    var same = String(data[k][idCol]) === hitId || (hitEmail && String(data[k][eCol] || '').trim().toLowerCase() === hitEmail);
+    if (!same || /^(VIEW|QVIEW|CONFIG|SPEND|AUTH|WAITLIST|OUTAREA)$/.test(String(data[k][tCol]))) continue;
+    var old = String(data[k][nCol] || ''); if (/\[NOEM:/.test(old)) continue;
+    sh.getRange(k + 1, nCol + 1).setValue(safeCell_(stamp + old)); n++;
+  }
+  if (n) audit_({ name: 'the customer', role: 'email link' }, 'unsubscribed', hitId, design);
+  return { ok:true };
+}
+/* ---- A GIFT ORDER IS CONFIRMED BY EMAIL -------------------------------
+   The gift page takes no card, so the buyer saw a thank-you and then
+   nothing until the invoice. One short note from the office mailbox says
+   it arrived. Anyone can post a lead, so nothing the sender typed is
+   copied into the email except a first name cut down to letters: the
+   order is described from the plan and the amounts, read as numbers. One
+   per address in six hours, forty a day at most. */
+function giftConfirm_(l) {
+  if (!/^GIFT ORDER/.test(String(l.notes || '')) || l.silent || /\[TM:1\]/.test(String(l.crmnotes || ''))) return false;
+  var email = String(l.email || '').trim();
+  if (!/^[^\s@<>"',;]+@[^\s@<>"',;]+\.[A-Za-z]{2,}$/.test(email) || !officeMailReady_()) return false;
+  var cache = CacheService.getScriptCache(), key = 'gc_' + hmacHex_('gift', email.toLowerCase()).slice(0, 20), day = 'gcday_' + new Date().toISOString().slice(0, 10);
+  if (cache.get(key)) return false;
+  var today = parseInt(cache.get(day) || '0', 10); if (today >= 40) return false;
+  var buyer = (String(l.notes).match(/Buyer: ([^.]{1,60})\./) || [])[1] || String(l.name || '');
+  var first = (String(buyer).trim().split(/\s+/)[0] || '').replace(/[^A-Za-z'\-]/g, '').slice(0, 20) || 'there';
+  var price = String(l.price || ''), what, pay;
+  if (String(l.service) === 'gift certificate') { var a = parseInt((price.match(/^\$(\d{2,4})\b/) || [])[1], 10); if (!(a >= 75 && a <= 2000)) return false; what = 'a $' + a + ' gift certificate'; pay = '$' + a; }
+  else {
+    var plan = String(l.service) === 'weekly' ? 'weekly' : String(l.service) === 'every other week' ? 'every-other-week' : ''; if (!plan) return false;
+    var tot = parseInt(String((price.match(/prepaid \$([\d,]{2,7}) for 12 months/) || [])[1] || '').replace(/,/g, ''), 10);
+    what = 'a year of ' + plan + ' service'; pay = tot >= 300 && tot <= 20000 ? '$' + tot.toLocaleString('en-US') : '';
+  }
+  sendCustomerMail_({ to: email, subject: 'We got your order, ' + first,
+    body: 'Hi ' + first + ',\n\nThank you! We have your order for ' + what + (pay ? ' (' + pay + ')' : '') + '.\n\nWhat happens next:\n1. We email your invoice within one business day. You pay it online by card.\n2. Once it is paid, ' + (String(l.service) === 'gift certificate' ? 'we email the certificate to you, ready to print or forward.' : 'we confirm the start date and put the yard on our route.') + '\n\n' + (pay ? '' : 'This one is priced by hand, so we will call you with the price before any invoice goes out.\n\n') + 'If you did not place this order, or anything looks wrong, just reply to this email or call or text (636) 375-4342.\n\n— CL Professional Pet Services\nSt. Peters, MO · clpropetservices.com' });
+  cache.put(key, '1', 21600); cache.put(day, String(today + 1), 90000);
+  return true;
+}
 function htmlEsc_(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 function fillBlastHtml_(html, r) {
   // {code}: the recipient's click code from the tracker, ten hex characters or nothing

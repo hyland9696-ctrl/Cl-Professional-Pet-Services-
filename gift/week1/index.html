@@ -136,7 +136,7 @@ input.t,select.t,textarea.t{width:100%;padding:12px;border:1px solid #cfd8d3;bor
   </div>
 
   <div class="card" id="thanks" style="display:none;">
-    <div class="done"><div class="ic">&#127873;</div><h2 style="margin-top:8px;font-size:25px;">Order received!</h2><p id="thanks-line"></p></div>
+    <div class="done"><div class="ic">&#127873;</div><h2 style="margin-top:8px;font-size:25px;">Order received!</h2><p id="thanks-line"></p><p id="thanks-mail" style="display:none;font-size:13.5px;color:#0F6E56;font-weight:600;margin-top:6px;">A confirmation is on its way to your email.</p></div>
     <div class="steps" style="margin-top:12px;">
       <div><b>1</b><span>We email your invoice within one business day. Pay it online by card.</span></div>
       <div><b>2</b><span id="thanks-2"></span></div>
@@ -286,7 +286,7 @@ function gSend(){
   // the tracker first: that is the order. The office email is a second copy and never blocks it.
   fetch(CRM, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action: 'lead', lead: lead }) })
     .then(function(r){ return r.json(); })
-    .then(function(d){ if (!d || d.ok === false) throw new Error('refused'); finish(); })
+    .then(function(d){ if (!d || d.ok === false) throw new Error('refused'); finish(); if (d.confirmed) $('thanks-mail').style.display = 'block'; })
     .catch(failed);
   try {
     fetch('https://formsubmit.co/ajax/clpropetservices@gmail.com', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
