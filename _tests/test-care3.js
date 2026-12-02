@@ -92,6 +92,21 @@ const refCode = (l) => { const first = String(l.name).trim().split(/\s+/)[0].toL
     ok('and says the reward is owed', /both are owed 10% off for 3 months/.test(await t('G1')));
     ok('a code that matches nobody asks for the name', /referral link \(nobody-zzz\) that matches nobody/.test(await t('H1')));
     ok('a lead that is not a customer has no link of its own', !/Their referral link/.test(await t('H1')));
+    /* ---- a one-time job gets a best day too, as a date ---- */
+    {
+      const R = await p.evaluate(() => {
+        const l = { id:'OT1', type:'ACTIVATE', name:'Onetime Otto', phone:'6363750777', zip:'63376', address:'9 Oak St, St. Peters, MO 63376', dogs:'3', service:'one-time', price:'$75 one-time cleanup (up to 30 minutes on site)', status:'new', crmnotes:'[QA:a] ', created: new Date().toISOString() };
+        leads.unshift(l); render();
+        const card = document.getElementById('card-OT1'), txt = card.textContent.replace(/\s+/g, ' '), btn = card.querySelector('.once-day');
+        const day = (txt.match(/Best day for this one-time job: (\w{3})/) || [])[1], iso = (btn && btn.getAttribute('onclick').match(/'(\d{4}-\d\d-\d\d)'/) || [])[1];
+        const d = iso ? new Date(iso + 'T12:00:00') : null, wk = d ? ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d.getDay()] : '';
+        return { txt: txt.slice(txt.indexOf('Best day'), txt.indexOf('Best day') + 160), day, iso, wk, future: d ? (d - Date.now()) / 86400000 : -1, label: btn ? btn.textContent : '', recurBtnHidden: !!card.querySelector('button[onclick^="setDay"][style*="display:none"]') };
+      });
+      ok('a one-time job shows the best day for it, with a button for the next date that falls on that day', !!R.day && R.wk === R.day && R.future > 0 && R.future <= 7.6 && /Put it on \w+day, \w+ \d+/.test(R.label) && R.recurBtnHidden, JSON.stringify(R));
+      await p.click('#card-OT1 .once-day'); await p.waitForTimeout(250);
+      ok('tapping it saves that date as the visit on the card, and the suggestion goes', posts.some(x => x.action === 'update' && x.id === 'OT1' && new RegExp('\\[SD:' + R.iso + '\\]').test(x.notes)) && !/Best day for this one-time job/.test(await p.textContent('#card-OT1')));
+      await p.evaluate(() => { leads = leads.filter(l => l.id !== 'OT1'); render(); });
+    }
     /* ---- the quote check-in: called and not-interested quotes we never heard back from ---- */
     const qc = decodeURIComponent(await p.getAttribute('#card-W1 .qc-card a.qc-text', 'href'));
     ok('a called quote has a Text a check-in button: never heard back, the quote amount, call or text, and no offer', /^sms:16363750006\?&body=Hi Waiting, it's Jesse with CL Professional Pet Services\. Just wanted to reach back out; we never heard back from you about your quote\. If you're still interested, your quote was \$85\/mo for weekly service\. Give us a call or text at \(636\) 375-4342 any time\.$/.test(qc) && !/% off|waived/.test(qc), qc);
