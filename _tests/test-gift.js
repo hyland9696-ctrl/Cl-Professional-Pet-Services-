@@ -27,7 +27,7 @@ const { ok, done } = reporter();
       const v = seen;
       ok('opening the page is logged once as a visit to that deal, from Email, with nothing personal in it', v.length === 1 && v[0].name === 'gift-week1' && v[0].service === 'Email' && /^how=utm:email$/.test(v[0].notes) && !v[0].phone && !v[0].email && !!v[0].yard, JSON.stringify(v));
     }
-    ok('the flyer is the top of the page and the deadline is stated', (await p.getAttribute('img.hero', 'src')) === '/email/gift-2026.jpg' && /Cyber Monday price: good through December 31/.test(await p.textContent('#dead')));
+    ok('the flyer is the top of the page and the deadline is stated', (await p.getAttribute('img.hero', 'src')) === '/email/gift-2026.jpg' && !(await p.isVisible('#term-box')) && /Cyber Monday price: good through December 31/.test(await p.textContent('#dead')));
     ok('no price until there is a ZIP', /Enter the yard’s ZIP code/.test(await sum(p)));
     await p.fill('#g-zip', '63376'); await p.waitForTimeout(200);
     ok('1 dog weekly in St. Peters: $85 a month, so 11 months is $935 against $1,020, the 12th month free and the initial clean waived', /\$935 for the year/.test(await sum(p)) && /\$1,020/.test(await sum(p)) && /12th month free\s*−\$85/.test(await sum(p)) && /\$40\s*waived/.test(await sum(p)), await sum(p));
@@ -75,8 +75,8 @@ const { ok, done } = reporter();
   /* ---- the deal stays live all month, at its own address and at /gift/ ---- */
   {
     const fs = require('fs'), path = require('path'), root = path.join(__dirname, '..', 'gift');
-    ok('each deal has its own address, a plain copy of the one page', fs.readFileSync(path.join(root, 'week1', 'index.html'), 'utf8') === fs.readFileSync(path.join(root, 'index.html'), 'utf8'));
-    for (const where of ['/gift/week1/', '/gift/']){
+    ok('each deal has its own address, a plain copy of the one page', ['week1', 'week2'].every(w => fs.readFileSync(path.join(root, w, 'index.html'), 'utf8') === fs.readFileSync(path.join(root, 'index.html'), 'utf8')));
+    for (const where of ['/gift/week1/']){
       const { ctx, p } = await open('2026-12-20T18:00:00Z', where);
       await p.fill('#g-zip', '63376'); await p.waitForTimeout(200);
       ok(where + ' on December 20 still gives the 12-for-11 price', /\$935 for the year/.test(await sum(p)) && /good through December 31/.test(await p.textContent('#dead')) && (await p.textContent('#year-tag')) === 'CYBER MONDAY', await sum(p));
@@ -86,13 +86,42 @@ const { ok, done } = reporter();
 
   /* ---- January: the deal is over, the page says so and charges the full year ---- */
   {
-    const { ctx, p, posts } = await open('2027-01-02T15:00:00Z', '/gift/');
+    const { ctx, p, posts } = await open('2027-01-02T15:00:00Z', '/gift/week1/');
     await p.fill('#g-zip', '63376'); await p.waitForTimeout(200);
     ok('after December 31 the 12-for-11 price is gone: the banner says ended and the year is twelve months', /Cyber Monday price has ended/.test(await p.textContent('#dead')) && /\$1,020 for the year/.test(await sum(p)) && !/12th month free/.test(await sum(p)) && !/pay for 11/.test(await p.textContent('#pk-year')), await sum(p));
     await p.click('#g-who [data-v="me"]'); await p.fill('#g-addr', '5 Oak St'); await p.fill('#g-name', 'Late Larry'); await p.fill('#g-phone', '6363750188'); await p.fill('#g-email', 'larry@gmail.com');
     await p.click('#g-go'); await p.waitForTimeout(800);
     ok('an order then is filed at the full price, for their own yard, with no deal named', posts.length === 1 && posts[0].name === 'Late Larry' && /prepaid \$1,020 for 12 months/.test(posts[0].price) && /^GIFT ORDER \(gift page\)/.test(posts[0].notes) && /their own yard/.test(posts[0].notes) && !/12th month free/.test(posts[0].notes), JSON.stringify(posts[0]));
     await ctx.close();
+  }
+  /* ---- week 2, The Winter Off: 3, 6 or 12 months paid up front, code SANTASCOOP ---- */
+  {
+    const { ctx, p, errs, posts, mails, seen } = await open('2026-12-08T18:00:00Z', '/gift/week2/');
+    ok('week 2 has its own flyer, its own banner, and a choice of months with a promo code box', (await p.getAttribute('img.hero', 'src')) === '/email/gift-week2.jpg' && /The Winter Off: code SANTASCOOP takes 10% off the first month, through December 31/.test(await p.textContent('#dead')) && /Give 3, 6 or 12 months of scooping/.test(await p.textContent('#pk-year')) && await p.isVisible('#g-term') && await p.isVisible('#g-code') && seen.length === 1 && seen[0].name === 'gift-week2');
+    await p.fill('#g-zip', '63376'); await p.waitForTimeout(200);
+    ok('3 months weekly in St. Peters with no code is three times the monthly price, $255, and the page mentions the code', /\$255 for 3 months/.test(await sum(p)) && /Enter SANTASCOOP above for 10% off the first month/.test(await sum(p)) && /\$40\s*waived/.test(await sum(p)), await sum(p));
+    await p.fill('#g-code', 'santascoop'); await p.waitForTimeout(200);
+    ok('the code, typed in any case, takes 10% off the first month only: $246', /\$246 for 3 months/.test(await sum(p)) && /Code SANTASCOOP: 10% off the first month\s*−\$9/.test(await sum(p)) && /\$255/.test(await sum(p)), await sum(p));
+    await p.click('#g-term [data-v="12"]'); await p.waitForTimeout(150);
+    ok('12 months is twelve times the price less the same one-month discount, not the week 1 deal', /\$1,011 for a year/.test(await sum(p)) && !/12th month free/.test(await sum(p)), await sum(p));
+    await p.fill('#g-code', 'FREEYEAR'); await p.waitForTimeout(150);
+    ok('a wrong code takes nothing off', /\$1,020 for a year/.test(await sum(p)) && !/Code FREEYEAR/.test(await sum(p)));
+    await p.click('#g-term [data-v="6"]'); await p.fill('#g-code', 'SANTASCOOP'); await p.click('#g-who [data-v="me"]');
+    await p.fill('#g-addr', '5 Oak St, St. Peters'); await p.fill('#g-name', 'Wendy Winter'); await p.fill('#g-phone', '6363750177'); await p.fill('#g-email', 'wendy@gmail.com');
+    await p.click('#g-go'); await p.waitForTimeout(800);
+    const L = posts[0];
+    ok('the order names the deal, the months, the code and the amount to invoice, and files the monthly price with the prepaid stretch', posts.length === 1 && L.price === '$85/mo, weekly service, prepaid $501 for 6 months' && /^GIFT ORDER \(The Winter Off\): 6 months of weekly service: pay \$501 \(\$85\/mo, code SANTASCOOP 10% off the first month, normally \$510\), initial clean waived\. It is their own yard\./.test(L.notes) && /\[CAMP:gift-week2\]/.test(L.crmnotes) && /\[IC:w\]/.test(L.crmnotes) && mails.pop().Invoice_Amount === '$501', JSON.stringify(L));
+    ok('the thank-you names what was ordered; no errors; fits a phone', /We have your order for 6 months of weekly service\./.test(await p.textContent('#thanks')) && errs.length === 0 && await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), errs.join('; '));
+    await ctx.close();
+    const a = await open('2026-12-08T18:00:00Z', '/gift/week2/'); await a.p.goto(ORIGIN + '/gift/week2/?utm_source=email&code=SANTASCOOP'); await a.p.waitForTimeout(500); await a.p.fill('#g-zip', '63376'); await a.p.waitForTimeout(200);
+    ok('the button in the email fills the code in for them', (await a.p.inputValue('#g-code')) === 'SANTASCOOP' && /\$246 for 3 months/.test(await sum(a.p)), await sum(a.p));
+    await a.ctx.close();
+    const c = await open('2026-12-08T18:00:00Z', '/gift/'); await c.p.fill('#g-zip', '63376'); await c.p.waitForTimeout(200);
+    ok('/gift/ on its own shows the newest deal', (await c.p.getAttribute('img.hero', 'src')) === '/email/gift-week2.jpg' && /\$255 for 3 months/.test(await sum(c.p)));
+    await c.ctx.close();
+    const z = await open('2027-01-02T15:00:00Z', '/gift/week2/'); await z.p.goto(ORIGIN + '/gift/week2/?code=SANTASCOOP'); await z.p.waitForTimeout(500); await z.p.fill('#g-zip', '63376'); await z.p.waitForTimeout(200);
+    ok('after December 31 the code no longer works and the page says so; months are still sold at the normal price', /The Winter Off code has ended/.test(await z.p.textContent('#dead')) && /\$255 for 3 months/.test(await sum(z.p)) && !/Code SANTASCOOP/.test(await sum(z.p)) && !/Have the code/.test(await sum(z.p)), await sum(z.p));
+    await z.ctx.close();
   }
   await b.close();
   done();

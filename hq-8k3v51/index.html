@@ -713,7 +713,7 @@ function numbersOpen(){
    that was already live looked as if it had not worked. BUILD is stamped
    into this file and into version.json by tools/stamp-assets.py; when the
    two differ, a bar across the top offers the reload. */
-var BUILD = '2f1d90c6';
+var BUILD = 'e0f7bf18';
 function checkBuild(){
   try {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; })
@@ -4194,7 +4194,21 @@ var EMAIL_DESIGNS = [
     intro: 'Know someone who loves their dog but not the cleanup? A parent, a neighbor, a new puppy owner, or your own back yard. This Cyber Monday, a whole year of scooping costs one month less.',
     boxTitle: 'Cyber Monday deal, good all December',
     rows: '\ud83c\udf81 | 12 months of scooping, pay for 11 | The 12th month is free, and the $40 initial clean fee is waived.\n\ud83c\udf9f\ufe0f | Gift certificates from $75 | $75 covers a one-time yard cleanup. Emailed to you to print or forward.\n\ud83d\udcc5 | Good through December 31 | Pick the gift, see the exact price for the yard, and send the order. We email a secure invoice.',
-    close: 'It takes about two minutes, and they will think of you every time they walk outside.' }
+    close: 'It takes about two minutes, and they will think of you every time they walk outside.' },
+  /* Week 2 flyer: The Winter Off. 3, 6 or 12 months of scooping paid up
+     front; code SANTASCOOP takes 10% off the first month. The button puts
+     the code in for them. */
+  { key: 'winter26', name: '&#127877; The Winter Off: 3 months from $240', hero: 'gift-week2.jpg', heroAlt: 'The gift of a clean yard. The Winter Off: 3 months of weekly scooping, starting at $240. Code SANTASCOOP: 10% off the first month.',
+    accent: '#B3261E', soft: '#F3F7FF', line: '#CBD8F0',
+    groups: ['active', 'quotes', 'saidno', 'gone'],
+    cta: { label: 'Give the winter off', url: 'https://clpropetservices.com/gift/week2/?utm_source=email&utm_campaign=gift-week2&code=SANTASCOOP' },
+    why: 'You are getting this because you are a customer of ours or asked us for a price.',
+    subject: '{first}, give them the winter off: 3 months of scooping from $240',
+    head: 'Give them the winter off, {first}',
+    intro: 'Nobody wants to be out in the yard with a scooper in January. Give someone three months of weekly cleanups and they can stay inside until spring. It works for your own yard too.',
+    boxTitle: 'The Winter Off',
+    rows: '🎁 | 3 months of weekly scooping, starting at $240 | Or give 6 or 12 months. Paid up front, with the $40 initial clean fee waived.\n🎅 | Code SANTASCOOP: 10% off the first month | The button below fills the code in for you.\n🎟️ | Gift certificates starting at $75 | $75 covers a one-time yard cleanup. Emailed to you to print or forward.\n📅 | Good through December 31 | Pick the gift, see the exact price for the yard, and send the order. We email a secure invoice.',
+    close: 'It takes about two minutes, and it is one gift nobody has to find room for.' }
 ];
 var designKey = '', designGroups = {};
 /* WHO CLICKED. Every link in a designed email carries &e=<code>: ten hex

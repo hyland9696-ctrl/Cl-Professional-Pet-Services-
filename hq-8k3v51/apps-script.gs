@@ -2921,8 +2921,9 @@ function giftConfirm_(l) {
   if (String(l.service) === 'gift certificate') { var a = parseInt((price.match(/^\$(\d{2,4})\b/) || [])[1], 10); if (!(a >= 75 && a <= 2000)) return false; what = 'a $' + a + ' gift certificate'; pay = '$' + a; }
   else {
     var plan = String(l.service) === 'weekly' ? 'weekly' : String(l.service) === 'every other week' ? 'every-other-week' : ''; if (!plan) return false;
-    var tot = parseInt(String((price.match(/prepaid \$([\d,]{2,7}) for 12 months/) || [])[1] || '').replace(/,/g, ''), 10);
-    what = 'a year of ' + plan + ' service'; pay = tot >= 300 && tot <= 20000 ? '$' + tot.toLocaleString('en-US') : '';
+    // "prepaid $247 for 3 months": the stretch is 3, 6 or 12 months, nothing else
+    var pm = price.match(/prepaid \$([\d,]{2,7}) for (3|6|12) months/) || [], tot = parseInt(String(pm[1] || '').replace(/,/g, ''), 10), mo = parseInt(pm[2], 10) || 12;
+    what = (mo === 12 ? 'a year' : mo + ' months') + ' of ' + plan + ' service'; pay = tot >= 150 && tot <= 20000 ? '$' + tot.toLocaleString('en-US') : '';
   }
   sendCustomerMail_({ to: email, subject: 'We got your order, ' + first,
     body: 'Hi ' + first + ',\n\nThank you! We have your order for ' + what + (pay ? ' (' + pay + ')' : '') + '.\n\nWhat happens next:\n1. We email your invoice within one business day. You pay it online by card.\n2. Once it is paid, ' + (String(l.service) === 'gift certificate' ? 'we email the certificate to you, ready to print or forward.' : 'we confirm the start date and put the yard on our route.') + '\n\n' + (pay ? '' : 'This one is priced by hand, so we will call you with the price before any invoice goes out.\n\n') + 'If you did not place this order, or anything looks wrong, just reply to this email or call or text (636) 375-4342.\n\n— CL Professional Pet Services\nSt. Peters, MO · clpropetservices.com' });
