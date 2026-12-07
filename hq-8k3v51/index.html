@@ -238,6 +238,7 @@
     </div>
     <div id="otip" role="tooltip"></div>
     <div id="stmt" style="display:none;position:fixed;inset:0;z-index:70;background:rgba(20,30,26,0.45);align-items:flex-end;justify-content:center;padding:12px;" onclick="if (event.target === this) closeStatement()"></div>
+    <div id="supplies"></div>
     <div id="reviews" style="display:none;background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 5px rgba(0,0,0,0.07);"></div>
     <div class="toolbar">
       <input id="search" placeholder="Search name, phone, ZIP&hellip;" oninput="render()">
@@ -712,7 +713,7 @@ function numbersOpen(){
    that was already live looked as if it had not worked. BUILD is stamped
    into this file and into version.json by tools/stamp-assets.py; when the
    two differ, a bar across the top offers the reload. */
-var BUILD = '3852eb4e';
+var BUILD = '2f1d90c6';
 function checkBuild(){
   try {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; })
@@ -1585,12 +1586,44 @@ function bar(label, val, max, right){
   return '<div class="bar"><span class="lbl" title="' + esc(label) + '">' + esc(label) + '</span> ' +
     '<div class="trk"><div class="fil" style="width:' + w + '%;"></div></div> <span class="val">' + right + '</span></div>';
 }
+/* THE CLOSE RATE, OVER ANY STRETCH. Corey: "where we show our close rate, if
+   we can show a lifetime close rate, accumulating if you will." Lifetime
+   starts when leads began to be recorded as they came in (September 2026):
+   before that the tracker only holds customers brought over from Sweep&Go,
+   every one of whom "closed", which would make any all-time figure a lie.
+   A lead counts in the month it came in, whenever it went on to close. */
+var TRACK_SINCE = '2026-09-01', TRACK_LABEL = 'Sep 2026';
+var insightsWin = 90;
+function setInsightsWin(v){ insightsWin = v; renderInsights(); }
+function closeRatePool(){
+  return leads.filter(function(l){ return isLead(l) && l.type !== 'COMMERCIAL' && String(l.created || '').slice(0, 10) >= TRACK_SINCE && fuParse(l.crmnotes).src !== 'Sweep&Go import'; });
+}
+function closeRateMonths(){
+  var by = {}; closeRatePool().forEach(function(l){ var m = String(l.created).slice(0, 7), b = by[m] = by[m] || { m: m, n: 0, won: 0 }; b.n++; if (wonLead(l)) b.won++; });
+  var rows = Object.keys(by).sort().map(function(k){ return by[k]; }), n = 0, won = 0;
+  rows.forEach(function(r){ n += r.n; won += r.won; r.runN = n; r.runWon = won; });
+  return rows;
+}
+function closeRateBlock(){
+  var rows = closeRateMonths(), pct = function(a, b){ return b ? Math.round(100 * a / b) + '%' : '&ndash;'; };
+  var life = insightsWin === 'life', pool = closeRatePool().filter(function(l){ return life || daysAgo(l.created) <= insightsWin; }), won = pool.filter(wonLead).length;
+  var chip = function(v, label){ return '<button class="chip' + (insightsWin === v ? ' on' : '') + '" onclick="setInsightsWin(' + (v === 'life' ? '\'life\'' : v) + ')">' + label + '</button>'; };
+  var td = 'padding:5px 8px;border-bottom:1px solid #eef1f0;text-align:right;white-space:nowrap;';
+  var h = '<h4>&#127919; Close rate</h4><div class="chips" style="margin-bottom:8px;">' + chip(30, 'Last 30 days') + chip(90, 'Last 90 days') + chip('life', 'Lifetime') + '</div>' +
+    '<div id="closerate" style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;background:#E6F2ED;border-radius:10px;padding:10px 12px;"><span style="font-size:26px;font-weight:800;color:#0F6E56;">' + pct(won, pool.length) + '</span>' +
+    '<span style="font-size:13px;color:#24443a;">' + won + ' of ' + pool.length + ' leads became customers, ' + (life ? 'lifetime (since ' + TRACK_LABEL + ')' : 'last ' + insightsWin + ' days') + '</span></div>';
+  if (rows.length) h += '<div id="closemonths" style="overflow-x:auto;-webkit-overflow-scrolling:touch;margin-top:8px;"><table style="border-collapse:collapse;font-size:12px;min-width:100%;"><tr style="color:#707070;"><th style="' + td + 'text-align:left;">Month</th><th style="' + td + '">Leads</th><th style="' + td + '">Closed</th><th style="' + td + '">That month</th><th style="' + td + '">Running total</th></tr>' +
+    rows.slice().reverse().map(function(r){ return '<tr><td style="' + td + 'text-align:left;">' + rollLabel(r.m) + '</td><td style="' + td + '">' + r.n + '</td><td style="' + td + '">' + r.won + '</td><td style="' + td + '">' + pct(r.won, r.n) + '</td><td style="' + td + 'font-weight:700;color:#0F6E56;">' + pct(r.runWon, r.runN) + ' <span style="font-weight:400;color:#707070;">(' + r.runWon + ' of ' + r.runN + ')</span></td></tr>'; }).join('') + '</table></div>';
+  h += '<div class="sub" style="margin-top:4px;">A lead counts in the month it came in, whenever it closed, so the newest month is still filling in. Lifetime starts ' + TRACK_LABEL + ', when leads began to be recorded as they arrived; the customers brought over from Sweep&amp;Go before then are left out, because only the ones who signed up were ever written down. The buttons also set the stretch for the sections below.</div>';
+  return h;
+}
 function renderInsights(){
   var box = document.getElementById('insights');
   if (!box) return;
-  var W = 90;   // window, days
+  // the window: 30 or 90 days, or everything since real lead tracking began
+  var life = insightsWin === 'life', W = life ? Math.ceil(daysAgo(TRACK_SINCE + 'T00:00:00')) : insightsWin, WL = life ? 'since ' + TRACK_LABEL : W + ' days';
   var recent = leads.filter(function(l){ return isLead(l) && daysAgo(l.created) <= W; });
-  var h = '';
+  var h = closeRateBlock();
 
   // ---- speed to lead (summary line too) ----
   var sp = speedStats(30), line = document.getElementById('speedline');
@@ -1613,14 +1646,14 @@ function renderInsights(){
   // ---- why they say no ----
   var dr = {}, drN = 0;
   leads.forEach(function(l){ if (!isLead(l) || quoteState(l) !== 'declined' || daysAgo(l.created) > W) return; var t = drOf(l) || 'unknown'; dr[t] = (dr[t] || 0) + 1; drN++; });
-  h += '<h4>&#128078; Why people say no <span class="sub">(' + drN + ' in ' + W + ' days)</span></h4>';
+  h += '<h4>&#128078; Why people say no <span class="sub">(' + drN + ', ' + WL + ')</span></h4>';
   if (drN){
     var drMax = Math.max.apply(null, Object.keys(dr).map(function(k){ return dr[k]; }));
     DR_TAGS.concat([['unknown','Not recorded']]).forEach(function(t){
       if (dr[t[0]]) h += bar(t[1], dr[t[0]], drMax, dr[t[0]] + ' (' + Math.round(100 * dr[t[0]] / drN) + '%)');
     });
     h += '<div class="sub">Read from what they typed on the site; tap the dropdown on a card to correct one.</div>';
-  } else h += '<div class="sub">Nobody has said no in the last ' + W + ' days.</div>';
+  } else h += '<div class="sub">Nobody has said no ' + (life ? 'since ' + TRACK_LABEL : 'in the last ' + W + ' days') + '.</div>';
 
   // ---- close rate by ZIP tier, and by source ----
   var byTier = {}, bySrc = {};
@@ -1637,11 +1670,11 @@ function renderInsights(){
     return keys.map(function(k){ var b = obj[k]; var pct = b.n ? Math.round(100 * b.won / b.n) : 0;
       return bar(k, pct, 100, pct + '% of ' + b.n + (b.no ? ' &middot; ' + b.no + ' no' : '')); }).join('');
   };
-  h += '<h4>&#128205; Close rate by ZIP tier <span class="sub">(' + W + ' days)</span></h4>';
+  h += '<h4>&#128205; Close rate by ZIP tier <span class="sub">(' + WL + ')</span></h4>';
   h += recent.length ? rateRows(byTier, ['Premium','Standard','Core','Value','No ZIP']) +
     '<div class="sub">If Premium closes far below the rest and the no’s are about price, the tier is too high. If Value closes everyone, it is too low.</div>'
     : '<div class="sub">No leads in the window.</div>';
-  h += '<h4>&#128227; Close rate by source <span class="sub">(' + W + ' days)</span></h4>';
+  h += '<h4>&#128227; Close rate by source <span class="sub">(' + WL + ')</span></h4>';
   h += recent.length ? rateRows(bySrc, ['Google Ads','Meta Ads','Google (organic)','Meta (organic)','Referral','Yard sign','Nextdoor','Other','Not tagged']) : '';
 
   h += rollupHtml();
@@ -1651,7 +1684,7 @@ function renderInsights(){
   var inst = recent.filter(function(l){ return !(l.manual === 'YES' || fuParse(l.crmnotes).mr) && String(l.price || '').indexOf('$') >= 0; });
   var closeDays = function(arr){ return median(arr.filter(wonLead).map(function(l){ var m = fuParse(l.crmnotes); return m.cd ? daysAgo(l.created) - daysAgo(m.cd + 'T12:00:00') : NaN; }).filter(function(x){ return !isNaN(x) && x >= 0; })); };
   var wr = function(arr){ return arr.length ? Math.round(100 * arr.filter(wonLead).length / arr.length) : 0; };
-  h += '<h4>&#9888;&#65039; Priced by hand vs. priced on the spot <span class="sub">(' + W + ' days)</span></h4>';
+  h += '<h4>&#9888;&#65039; Priced by hand vs. priced on the spot <span class="sub">(' + WL + ')</span></h4>';
   if (man.length){
     var mrBy = {}; man.forEach(function(l){ var r = fuParse(l.crmnotes).mr || (String(l.yard || '').match(/OVER/i) ? 'yard' : 'other'); mrBy[r] = (mrBy[r] || 0) + 1; });
     h += bar('By hand', wr(man), 100, wr(man) + '% of ' + man.length + (isNaN(closeDays(man)) ? '' : ' &middot; ' + closeDays(man).toFixed(0) + 'd to close'));
@@ -1717,7 +1750,7 @@ function renderInsights(){
   var wd = [0,0,0,0,0,0,0], hb = [0,0,0,0,0,0];
   recent.forEach(function(l){ var d = new Date(l.created); if (isNaN(d)) return; wd[d.getDay()]++; hb[Math.floor(d.getHours() / 4)]++; });
   var wdMax = Math.max.apply(null, wd), hbMax = Math.max.apply(null, hb);
-  h += '<h4>&#128197; When leads arrive <span class="sub">(' + W + ' days, your local time)</span></h4>';
+  h += '<h4>&#128197; When leads arrive <span class="sub">(' + WL + ', your local time)</span></h4>';
   if (recent.length){
     h += ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(function(n, i){ return bar(n, wd[i], wdMax, String(wd[i])); }).join('');
     h += '<div style="height:6px;"></div>';
@@ -6165,6 +6198,7 @@ function applyRole(me){
   document.body.setAttribute('data-role', ME.role);
   if (ME.role !== 'owner'){ try { localStorage.setItem('clpps_who', ME.name); } catch (e) {} try { renderWho(); } catch (e) {} }
   if (ME.role === 'tech') renderTech();
+  try { renderSupplies(); } catch (e) {}
   return was !== ME.role;
 }
 /* ---- the tech's day ---- */
@@ -6210,9 +6244,61 @@ function renderTech(){
         '<div style="color:#555;font-size:12.5px;">' + esc(dogsLabel(l.dogs)) + (deo ? ' &middot; <strong>deodorize</strong>' : '') + (fu.cm ? ' &middot; commercial' : '') + '</div>' +
         (note ? '<div style="background:#FFF8E6;border-radius:8px;padding:6px 9px;margin-top:4px;font-size:12.5px;">&#128221; ' + esc(note) + '</div>' : '') + '</div>';
     }).join('') : '<div style="font-size:13px;color:#707070;">No stops on this day.</div>') + '</div>';
+  h += supplyHtml();
   h += techChecklist('end', TECH_END);
   h += '<div style="font-size:11.5px;color:#9aa5a0;text-align:center;margin:8px 0 20px;">Mark visits done or skipped in the Sweep&amp;Go app as usual. Questions: call the office.</div>';
   box.innerHTML = h;
+}
+/* ---- SUPPLIES ON THE TRUCK ----------------------------------------------
+   Corey: "possibly keeping our inventory tracked digitally too." Bags,
+   gloves and spray, counted by whoever is on the truck, with the level at
+   which each needs buying. Jesse: bags at 1 box, gloves at 2 boxes, spray at
+   1 bottle. When a count reaches its level the card turns red and the
+   phones are told, so nobody has to text to ask before a Costco run. The
+   script keeps the same list (SUPPLIES); keep the two the same. */
+var SUPPLIES = [
+  { k: 'bags',   name: 'Trash bags', unit: 'box',    units: 'boxes',   low: 1, step: 0.5 },
+  { k: 'gloves', name: 'Gloves',     unit: 'box',    units: 'boxes',   low: 2, step: 0.5 },
+  { k: 'spray',  name: 'Spray',      unit: 'bottle', units: 'bottles', low: 1, step: 1 }
+];
+function supplyState(){ try { return JSON.parse((config.inventory || {}).value || '{}') || {}; } catch (e) { return {}; } }
+function supplyQty(n, s){ var w = Math.floor(n), half = n - w >= 0.5; return (w || !half ? w : '') + (half ? '&frac12;' : '') + ' ' + (n === 1 ? s.unit : s.units); }
+function supplyAge(at){ var d = daysAgo(at); return d < 0.04 ? 'just now' : d < 1 ? 'today' : d < 2 ? 'yesterday' : Math.floor(d) + ' days ago'; }
+function supplyLow(){ var st = supplyState(); return SUPPLIES.filter(function(s){ return st[s.k] && st[s.k].n <= s.low; }); }
+function supplyHtml(){
+  var st = supplyState(), low = supplyLow(), anyCount = SUPPLIES.some(function(s){ return st[s.k]; });
+  var b = 'width:40px;height:40px;border-radius:10px;border:1px solid #cfd8d3;background:#fff;font-size:20px;font-weight:700;cursor:pointer;font-family:inherit;color:#1a1a1a;';
+  return '<div id="supplyCard" style="background:#fff;border-radius:14px;padding:12px 14px;margin-bottom:12px;box-shadow:0 1px 5px rgba(0,0,0,0.07);' + (low.length ? 'border:2px solid #C62828;' : '') + '">' +
+    '<div style="font-weight:800;font-size:14px;margin-bottom:2px;">&#129520; Supplies on the truck' + (low.length ? ' <span style="color:#C62828;">&middot; time to buy ' + low.map(function(s){ return s.name.toLowerCase(); }).join(' and ') + '</span>' : '') + '</div>' +
+    (anyCount ? '' : '<div style="font-size:12px;color:#707070;margin-bottom:4px;">Nothing counted yet. Tap + until each line matches what is on the truck.</div>') +
+    SUPPLIES.map(function(s){ var x = st[s.k], n = x ? x.n : 0, isLow = !!x && n <= s.low, stale = x && daysAgo(x.at) > 7;
+      return '<div class="supply-row" data-k="' + s.k + '" style="display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #f1f1f1;">' +
+        '<div style="flex:1;min-width:0;"><div style="font-size:14px;font-weight:700;' + (isLow ? 'color:#C62828;' : '') + '">' + s.name + ': ' + (x ? supplyQty(n, s) : 'not counted') + (isLow ? ' &middot; LOW' : '') + '</div>' +
+        '<div style="font-size:11.5px;color:' + (stale ? '#b45309' : '#707070') + ';">buy at ' + supplyQty(s.low, s) + (x ? ' &middot; counted ' + supplyAge(x.at) + (x.by ? ' by ' + esc(x.by) : '') + (stale ? ' &mdash; worth a recount' : '') : '') + '</div></div>' +
+        '<button aria-label="One less ' + s.name + '" onclick="supplySet(\'' + s.k + '\',' + Math.max(0, n - s.step) + ')" style="' + b + '">&minus;</button>' +
+        '<button aria-label="One more ' + s.name + '" onclick="supplySet(\'' + s.k + '\',' + Math.min(99, n + s.step) + ')" style="' + b + '">+</button></div>'; }).join('') + '</div>';
+}
+var supplyOpen = false;
+function supplyBar(){
+  var st = supplyState(), low = supplyLow();
+  var bits = SUPPLIES.map(function(s){ var x = st[s.k]; return '<span style="white-space:nowrap;' + (x && x.n <= s.low ? 'color:#C62828;font-weight:800;' : '') + '">' + s.name.replace('Trash bags', 'Bags') + ' ' + (x ? supplyQty(x.n, s).replace(/ (boxes|box|bottles|bottle)$/, '') : '?') + '</span>'; }).join(' &middot; ');
+  return '<button id="supplyBar" onclick="supplyOpen = !supplyOpen; renderSupplies();" aria-expanded="' + supplyOpen + '" style="display:flex;width:100%;align-items:center;gap:8px;text-align:left;background:#fff;border:' + (low.length ? '2px solid #C62828' : '1px solid #E4EBE7') + ';border-radius:12px;padding:8px 12px;margin-bottom:10px;font-size:13px;font-family:inherit;cursor:pointer;color:#1a1a1a;min-height:40px;">' +
+    '<span style="flex:1;min-width:0;">&#129520; ' + (low.length ? '<strong style="color:#C62828;">Buy ' + low.map(function(s){ return s.name.toLowerCase(); }).join(' and ') + '</strong> &middot; ' : '') + bits + '</span><span style="color:#707070;font-size:12px;">' + (supplyOpen ? 'Close' : 'Count') + '</span></button>';
+}
+function renderSupplies(){ var box = document.getElementById('supplies'); if (box) box.innerHTML = (typeof ME !== 'undefined' && ME && ME.role === 'tech') ? '' : supplyBar() + (supplyOpen ? supplyHtml() : ''); }
+var supplyBusy = {};
+function supplySet(k, n){
+  var s = SUPPLIES.filter(function(x){ return x.k === k; })[0]; if (!s || !(n >= 0)) return;
+  var st = supplyState(), now = new Date().toISOString(); st[k] = { n: n, at: now, by: (typeof ME !== 'undefined' && ME && ME.name) || '' };
+  config.inventory = { value: JSON.stringify(st), created: now }; try { saveStatsCache(); } catch (e) {}
+  renderSupplies(); if (typeof ME !== 'undefined' && ME && ME.role === 'tech') { try { renderTech(); } catch (e) {} }
+  // several taps in a row send one save, with the last number
+  clearTimeout(supplyBusy[k]);
+  supplyBusy[k] = setTimeout(function(){
+    fetch(CRM_ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action: 'inventory', key: KEY, item: k, n: n }) })
+      .then(function(r){ return r.json(); }).then(function(d){ if (!d || !d.ok) toast(d && d.error === 'bad pin' ? 'Saved on this phone only: the script needs updating before supplies can be shared' : 'Supplies not saved: ' + (d && d.error || 'no answer')); else if (d.inventory){ config.inventory = { value: JSON.stringify(d.inventory), created: new Date().toISOString() }; } })
+      .catch(function(){ toast('Supplies not saved: no connection'); });
+  }, 900);
 }
 /* ---- the team, for the owner: people, roles, passwords, and the activity log ---- */
 var teamOpen = false, teamUsers = null, teamActs = null, teamPw = null, teamFilter = '';
@@ -8239,6 +8325,7 @@ function dupLine(l){
 }
 function render(){
   foldInit();
+  try { renderSupplies(); } catch (e) {}
   buildDupIndex();
   buildRefIndex();
   renderHealth();

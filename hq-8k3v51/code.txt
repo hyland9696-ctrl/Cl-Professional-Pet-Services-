@@ -685,6 +685,10 @@ function doPost(e) {
     var me = can_(body.key, 'activity'); if (!me) return json_({ok:false, error:'bad pin'});
     return json_(activity_(body));
   }
+  if (body.action === 'inventory') {
+    var me = can_(body.key, 'inventory'); if (!me) return json_({ok:false, error:'bad pin'});
+    return json_(inventory_(body, me));
+  }
   if (body.action === 'checkin') {
     var me = can_(body.key, 'checkin'); if (!me) return json_({ok:false, error:'bad pin'});
     return json_(checkin_(body, me));
@@ -2585,6 +2589,11 @@ function ownerReportText_() {
   if (prepaid.renew.length) todo.push('Prepaid stretch ending within a month: ' + prepaid.renew.slice(0, 6).join(', ') + '.');
   if (n.waiting) todo.push(n.waiting + ' lead' + (n.waiting === 1 ? '' : 's') + ' waiting for a call.');
   if (n.toCheck) todo.push(n.toCheck + ' customer' + (n.toCheck === 1 ? '' : 's') + ' to check or disable in Sweep&Go.');
+  var sup = supplyLines_();
+  sup.filter(function(x) { return x.low; }).forEach(function(x) { todo.push('Buy ' + x.s.name.toLowerCase() + ': down to ' + supplyQty_(x.n, x.s) + '.'); });
+  L.push('SUPPLIES');
+  L.push('  ' + sup.map(function(x) { return x.s.name + ': ' + (x.n == null ? 'not counted' : supplyQty_(x.n, x.s) + (x.low ? ' (LOW)' : '')); }).join(' | '));
+  L.push('');
   L.push('THIS WEEK');
   L.push(todo.length ? todo.map(function(t) { return '  - ' + t; }).join('\n') : '  Nothing waiting. A good week.');
   L.push('');
@@ -2609,8 +2618,8 @@ function ownerReport() {
    emails, prices, quotes or office notes reach their phone at all.
    ====================================================================== */
 var ROLES = {
-  office: { list:1, lead:1, update:1, billing:1, jobs:1, quota:1, blast:1, payremind:1, outreach:1, acctlink:1, refinvite:1, prepayinvite:1, sgsync:1, sgcreate:1, checkin:1 },
-  tech:   { list:1, jobs:1, checkin:1 }
+  office: { inventory:1, list:1, lead:1, update:1, billing:1, jobs:1, quota:1, blast:1, payremind:1, outreach:1, acctlink:1, refinvite:1, prepayinvite:1, sgsync:1, sgcreate:1, checkin:1 },
+  tech:   { inventory:1, list:1, jobs:1, checkin:1 }
 };
 var ROLE_LABEL = { owner: 'Owner', office: 'Office', tech: 'Tech' };
 function usersAll_() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('USERS') || '{}') || {}; } catch (e) { return {}; } }
@@ -2666,6 +2675,41 @@ function activity_(body) {
   var take = Math.min(Math.max(50, Math.min(parseInt(body && body.limit, 10) || 1500, 3000)), n - 1), rows = sh.getRange(n - take + 1, 1, take, AUDIT_HEADERS.length).getValues().reverse();
   return { ok:true, rows: rows.map(function(r) { return { when: String(r[0]), who: String(r[1]), role: String(r[2]), action: String(r[3]), id: String(r[4]), detail: String(r[5]) }; }) };
 }
+/* ---- SUPPLIES ON THE TRUCK ----------------------------------------------
+   Corey: "keeping our inventory tracked digitally". One CONFIG row,
+   'inventory', holding {bags:{n,at,by}, gloves:{...}, spray:{...}}. Anyone
+   signed in can change a count, the tech on the truck included. When a
+   count comes DOWN to its buying level (Jesse: bags 1 box, gloves 2 boxes,
+   spray 1 bottle) the phones are told once; a recount at the same low
+   number does not buzz again. Keep SUPPLIES the same as in the tracker. */
+var SUPPLIES = [
+  { k: 'bags',   name: 'Trash bags', unit: 'box',    units: 'boxes',   low: 1 },
+  { k: 'gloves', name: 'Gloves',     unit: 'box',    units: 'boxes',   low: 2 },
+  { k: 'spray',  name: 'Spray',      unit: 'bottle', units: 'bottles', low: 1 }
+];
+function supplyState_() { try { var o = JSON.parse(cfg_('inventory') || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
+function supplyQty_(n, s) { return (n % 1 ? (Math.floor(n) ? Math.floor(n) + ' and a half' : 'half a') : String(n)) + ' ' + (n === 1 || n === 0.5 ? s.unit : s.units); }
+function supplyLines_() {
+  var st = supplyState_();
+  return SUPPLIES.map(function(s) { var x = st[s.k]; return { s: s, n: x ? x.n : null, low: !!x && x.n <= s.low, at: x ? String(x.at || '').slice(0, 10) : '' }; });
+}
+function inventory_(body, me) {
+  var s = SUPPLIES.filter(function(x) { return x.k === String(body.item || ''); })[0];
+  var st = supplyState_();
+  if (!s) return { ok:true, inventory: st };                      // just reading
+  var n = Math.round(parseFloat(body.n) * 2) / 2;
+  if (!(n >= 0 && n <= 99)) return { ok:false, error:'a number from 0 to 99' };
+  var was = st[s.k] ? st[s.k].n : null, now = new Date().toISOString();
+  st[s.k] = { n: n, at: now, by: String(me.name || '').slice(0, 30) };
+  var row = { id: 'cfg' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), created: now, type: 'CONFIG', name: 'inventory', notes: JSON.stringify(st), status: 'config', crmnotes: '', updated: now };
+  sheet_().appendRow(HEADERS.map(function(h) { return row[h] == null ? '' : safeCell_(row[h]); }));
+  audit_(me, 'supplies', '', s.name + ': ' + (was == null ? 'first count' : supplyQty_(was, s)) + ' -> ' + supplyQty_(n, s));
+  if (n <= s.low && (was == null || was > s.low)) {
+    var topic = pushTopic_();
+    if (topic) { try { UrlFetchApp.fetch('https://ntfy.sh/' + encodeURIComponent(topic), { method: 'post', contentType: 'text/plain; charset=utf-8', payload: s.name + ' are down to ' + supplyQty_(n, s) + '. Time to buy more.' + (me.name ? ' Counted by ' + me.name + '.' : ''), headers: { 'Title': 'Supplies low: ' + s.name.toLowerCase(), 'Tags': 'shopping_cart' }, muteHttpExceptions: true }); } catch (e) {} }
+  }
+  return { ok:true, inventory: st };
+}
 /* the tech's start-of-day and end-of-day checklist */
 function checkin_(body, me) {
   var kind = String(body.kind || ''); if (!/^(start|end)$/.test(kind)) return { ok:false, error:'start or end' };
@@ -2677,7 +2721,7 @@ function checkin_(body, me) {
 /* A tech's copy of the list: customers on the route and the yard details, nothing else. */
 var TECH_FIELDS = ['id', 'type', 'name', 'phone', 'address', 'zip', 'dogs', 'service', 'deodorize', 'status', 'created', 'updated'];
 var TECH_MARKERS = /^\[(DAY|LL|PZ|ET|CM|SGID|CD):[^\]]*\]\s*/;
-var TECH_CONFIG = { route_base:1, deo_season:1 };
+var TECH_CONFIG = { route_base:1, deo_season:1, inventory:1 };
 function techRow_(o) {
   var t = String(o.type || '');
   if (t === 'CONFIG') return TECH_CONFIG[String(o.name || '')] ? o : null;
