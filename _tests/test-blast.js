@@ -123,6 +123,8 @@ const { ok, done } = reporter();
   {
     const gif = fs.readFileSync(path.join(ROOT, 'email', 'thanksgiving-2026.gif'));
     ok('the header picture is a real animated GIF on the site, small enough to travel inside an email', gif.slice(0, 6).toString() === 'GIF89a' && gif.length < 600000 && gif.includes(Buffer.from('NETSCAPE2.0')), gif.length + ' bytes');
+    { const g2 = fs.readFileSync(path.join(ROOT, 'email', 'gift-week2.gif'));
+      ok('the Winter Off email uses the flyer with moving snow: an animated GIF small enough to travel inside an email, and the design points at it', g2.slice(0, 6).toString() === 'GIF89a' && g2.includes(Buffer.from('NETSCAPE2.0')) && g2.length < 600000 && /key: 'winter26'[^}]*hero: 'gift-week2\.gif'/.test(fs.readFileSync(path.join(ROOT, 'hq-8k3v51', 'index.html'), 'utf8')), g2.length + ' bytes'); }
     officeUp = true;
     const annWas = await p.evaluate(() => { const l = leads.filter(x => x.id === 'a1')[0], was = l.crmnotes; const m = fuParse(l.crmnotes); m.noem = ''; l.crmnotes = fuCompose(m); officeMail = true; officeFrom = 'info@clpropetservices.com'; renderDesign(); return was; }); await p.waitForTimeout(300);
     const src = await p.getAttribute('#de-preview', 'srcdoc');

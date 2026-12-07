@@ -713,7 +713,7 @@ function numbersOpen(){
    that was already live looked as if it had not worked. BUILD is stamped
    into this file and into version.json by tools/stamp-assets.py; when the
    two differ, a bar across the top offers the reload. */
-var BUILD = 'e0f7bf18';
+var BUILD = 'ff1dce9a';
 function checkBuild(){
   try {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; })
@@ -4198,7 +4198,7 @@ var EMAIL_DESIGNS = [
   /* Week 2 flyer: The Winter Off. 3, 6 or 12 months of scooping paid up
      front; code SANTASCOOP takes 10% off the first month. The button puts
      the code in for them. */
-  { key: 'winter26', name: '&#127877; The Winter Off: 3 months from $240', hero: 'gift-week2.jpg', heroAlt: 'The gift of a clean yard. The Winter Off: 3 months of weekly scooping, starting at $240. Code SANTASCOOP: 10% off the first month.',
+  { key: 'winter26', name: '&#127877; The Winter Off: 3 months from $240', hero: 'gift-week2.gif', heroAlt: 'The gift of a clean yard. The Winter Off: 3 months of weekly scooping, starting at $240. Code SANTASCOOP: 10% off the first month.',
     accent: '#B3261E', soft: '#F3F7FF', line: '#CBD8F0',
     groups: ['active', 'quotes', 'saidno', 'gone'],
     cta: { label: 'Give the winter off', url: 'https://clpropetservices.com/gift/week2/?utm_source=email&utm_campaign=gift-week2&code=SANTASCOOP' },
