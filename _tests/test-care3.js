@@ -92,6 +92,21 @@ const refCode = (l) => { const first = String(l.name).trim().split(/\s+/)[0].toL
     ok('and says the reward is owed', /both are owed 10% off for 3 months/.test(await t('G1')));
     ok('a code that matches nobody asks for the name', /referral link \(nobody-zzz\) that matches nobody/.test(await t('H1')));
     ok('a lead that is not a customer has no link of its own', !/Their referral link/.test(await t('H1')));
+    /* ---- redrawing the list must not re-drive the routes or re-read every card for every card ---- */
+    {
+      const R = await p.evaluate(() => {
+        const raw = bestDaysRaw, rawParse = fuParseRaw; let n = 0, parses = 0;
+        window.bestDaysRaw = function(l){ n++; return raw(l); }; window.fuParseRaw = function(s){ parses++; return rawParse(s); };
+        render(); const first = n; n = 0; parses = 0; render(); const second = n, parses2 = parses;
+        const fr = leads.filter(l => l.id === 'F1')[0], a = fuParse(fr.crmnotes); a.day = 'sun'; const b = fuParse(fr.crmnotes);
+        const sig = () => JSON.stringify((bestDays(fr) || []).map(x => x.day + ':' + x.added.toFixed(2))); const before = sig(); setDay('D1', 'wed'); const mid = sig(), moved = n; setDay('D1', 'tue');
+        window.bestDaysRaw = raw; window.fuParseRaw = rawParse;
+        return { first, second, parses2, copySafe: b.day !== 'sun', moved, same: sig() === before, before, mid };
+      });
+      ok('a second redraw works out no route again and reads no card\'s notes again: both are kept until something changes', R.second === 0 && R.parses2 === 0, JSON.stringify(R));
+      ok('each reader gets their own copy of a card\'s notes, so changing one never changes what the next one reads', R.copySafe);
+      ok('when a customer\'s day changes the routes are worked out afresh, and the answer comes back the same once it is put back', R.moved > 0 && R.same, JSON.stringify(R));
+    }
     /* ---- a one-time job gets a best day too, as a date ---- */
     {
       const R = await p.evaluate(() => {

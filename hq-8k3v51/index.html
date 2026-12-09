@@ -713,7 +713,7 @@ function numbersOpen(){
    that was already live looked as if it had not worked. BUILD is stamped
    into this file and into version.json by tools/stamp-assets.py; when the
    two differ, a bar across the top offers the reload. */
-var BUILD = 'ff1dce9a';
+var BUILD = 'c7328d89';
 function checkBuild(){
   try {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; })
@@ -1151,10 +1151,20 @@ function refCode(l){
   return first + '-' + ('000' + (h % 46656).toString(36)).slice(-3);
 }
 function refLink(l){ return 'https://clpropetservices.com/?ref=' + refCode(l); }
-var refIdx = {};
+var refIdx = {}, refUsed = {}, refWonCode = {}, refWonName = {};
+/* Built once per redraw: whose link is whose, how often each link was used,
+   and which customers started through a link or a name. Each card used to
+   read every other card to count these, twice. */
 function buildRefIndex(){
-  refIdx = {};
-  leads.forEach(function(l){ var st = l.status || 'new'; if (st === 'closed' || st === 'cancelled') refIdx[refCode(l)] = l; });
+  refIdx = {}; refUsed = {}; refWonCode = {}; refWonName = {};
+  leads.forEach(function(l){
+    var st = l.status || 'new'; if (st === 'closed' || st === 'cancelled') refIdx[refCode(l)] = l;
+    var m = fuParse(l.crmnotes); if (!m.rf && !m.rb) return;
+    if (m.rf) refUsed[m.rf] = (refUsed[m.rf] || 0) + 1;
+    if (st !== 'closed') return;
+    if (m.rf) (refWonCode[m.rf] = refWonCode[m.rf] || []).push(l.id);
+    if (m.rb){ var nm = String(m.rb).trim().toLowerCase(); (refWonName[nm] = refWonName[nm] || []).push(l.id); }
+  });
 }
 /* Who referred them: the name typed on the card, else the customer whose link they used. */
 function referrerOf(fu){ if (fu.rb) return fu.rb; var r = fu.rf && refIdx[fu.rf]; return r ? String(r.name || '').trim() : ''; }
@@ -1220,8 +1230,9 @@ function neighborBtn(l, label){
 }
 /* How many neighbors started through their link or their name, and what that earns. */
 function neighborsWon(l){
-  var name = String(l.name || '').trim().toLowerCase(), code = refCode(l);
-  return leads.filter(function(x){ if (x.id === l.id || (x.status || 'new') !== 'closed') return false; var m = fuParse(x.crmnotes); return m.rf === code || (m.rb && String(m.rb).trim().toLowerCase() === name); }).length;
+  var seen = {}, n = 0;
+  (refWonCode[refCode(l)] || []).concat(refWonName[String(l.name || '').trim().toLowerCase()] || []).forEach(function(id){ if (id !== l.id && !seen[id]){ seen[id] = 1; n++; } });
+  return n;
 }
 /* The list to work down: every active customer with a mobile, not yet texted first. */
 function neighborList(keep){
@@ -1235,7 +1246,7 @@ function refShareRow(l){
   var link = refLink(l), first = String(l.name || '').trim().split(' ')[0] || 'there', d = String(l.phone || '').replace(/\D/g, '');
   if (d.length === 10) d = '1' + d;
   var body = 'Hi ' + first + ", it's Jesse with CL Professional Pet Services. Know someone with a dog? Here's your own link: " + link + ' - when they start service through it, you both get 10% off for 3 months and their $40 initial clean fee is waived. Thanks for having us!';
-  var used = leads.filter(function(x){ return fuParse(x.crmnotes).rf === refCode(l); }).length;
+  var used = refUsed[refCode(l)] || 0;
   return '<div style="margin-top:6px;font-size:12px;color:#555;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">&#128279; Their referral link: <code style="background:#f3f5f4;border-radius:5px;padding:2px 5px;font-size:11.5px;">' + esc(link) + '</code>' +
     '<button onclick="copyText(\'' + esc(link) + '\')" style="padding:5px 9px;min-height:32px;font-size:11.5px;">Copy</button>' +
     (d ? '<a href="sms:' + esc(d) + '?&body=' + encodeURIComponent(body).replace(/'/g, '%27') + '" onclick="textLead(\'' + esc(l.id) + '\')" style="display:inline-block;background:#fff;color:#0F6E56;border:1.5px solid #0F6E56;border-radius:8px;padding:5px 9px;min-height:32px;line-height:20px;font-size:11.5px;font-weight:700;text-decoration:none;">&#128172; Text it to them</a>' : '') +
@@ -1897,7 +1908,17 @@ function dogsLabel(n){
   var s = String(n == null ? '' : n).trim();
   return s ? s + ' dog' + (s === '1' ? '' : 's') : '';
 }
+/* The notes on a card are read tens of thousands of times in one redraw of
+   the list (every figure asks again). Reading them is the same answer every
+   time for the same text, so it is kept; callers get their own copy, because
+   most of them change it and write it back. */
+var fuCache = new Map();
 function fuParse(crmnotes){
+  var s = String(crmnotes || ''), c = fuCache.get(s);
+  if (!c){ c = fuParseRaw(s); if (fuCache.size > 8000) fuCache.clear(); fuCache.set(s, c); }
+  return Object.assign({}, c);
+}
+function fuParseRaw(crmnotes){
   var s = String(crmnotes || '');
   // qa = the answer to their quote: w waiting, a accepted, d declined.
   // wb = the date we sent them a win-back email after a no.
@@ -5305,7 +5326,19 @@ function routeTouched(){ lastRouteTouch = Date.now(); routeCache = null; }
    recommend that person get added on Thursday." The day whose route
    grows the least when this home is added, with the reason in words:
    the run it joins, or the stop it sits beside. */
+/* Working out the best day means re-driving every day's route with this
+   home added. Past customers show it on their card and in two messages, so a
+   redraw of the list did that hundreds of times and the page froze for
+   seconds after every tap. The answer only changes when the routes do, so
+   it is kept until then. */
+var bdMemo = { plan: null, by: {} };
 function bestDays(l){
+  var rp = routePlan(); if (bdMemo.plan !== rp) bdMemo = { plan: rp, by: {} };
+  var p = routePt(l), k = String(l.id) + '|' + (p ? p.pt[0] + ',' + p.pt[1] : '');
+  if (!(k in bdMemo.by)) bdMemo.by[k] = bestDaysRaw(l);
+  var r = bdMemo.by[k]; return r ? r.slice() : r;
+}
+function bestDaysRaw(l){
   var p = routePt(l); if (!p) return null;
   var rp = routePlan(), base = rp.base.pt, town = townOf(zipOf(l), l), out = [];
   DAYS.forEach(function(d){
