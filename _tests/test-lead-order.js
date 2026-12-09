@@ -59,7 +59,7 @@ const LEADS = [
      is how this test first reported a bug that was its own. */
   const chip = key => p.evaluate(k => {
     const b = Array.from(document.querySelectorAll('#chips button'))
-      .find(x => (x.getAttribute('onclick') || '').indexOf("filter='" + k + "'") >= 0);
+      .find(x => (x.getAttribute('onclick') || '').indexOf("setFilter('" + k + "')") >= 0);
     if (!b) throw new Error('no chip for filter ' + k);
     b.click();
   }, key);

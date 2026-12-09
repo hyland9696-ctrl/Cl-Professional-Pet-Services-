@@ -82,6 +82,9 @@ function stubNetwork(page, collect) {
   // (test-tracker-layout checks the closed default on its own)
   if (page.addInitScript) page.addInitScript(() => { try {
     if (localStorage.getItem('clpps_toolmore') === null) localStorage.setItem('clpps_toolmore', 'open');
+    // the list shows two-line cards on a To do view, and the Email panel has tabs; tests written against whole cards,
+    // the All view and the whole panel keep those (test-compact checks the real defaults on its own)
+    if (!sessionStorage.getItem('real-defaults')) [['clpps_cards', 'full'], ['clpps_start', 'all'], ['clpps_emtab', 'all'], ['clpps_toolset', 'open']].forEach(function(kv){ if (localStorage.getItem(kv[0]) === null) localStorage.setItem(kv[0], kv[1]); });
     // the tracker asks for its password once per phone; every test phone has already typed it (test-security tries the gate itself)
     if (localStorage.getItem('clpps_key') === null && !sessionStorage.getItem('gate-test')) localStorage.setItem('clpps_key', 'test-password');
   } catch (e) {} });

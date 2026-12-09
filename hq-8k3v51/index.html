@@ -83,6 +83,31 @@
   #stmt .stmt-card{background:#fff;border-radius:16px;padding:14px;width:100%;max-width:560px;max-height:90vh;overflow:auto;box-shadow:0 8px 30px rgba(0,0,0,0.25);}
   #otip{display:none;position:fixed;z-index:60;background:#2B3A34;color:#fff;font-size:12px;padding:6px 9px;border-radius:8px;pointer-events:none;max-width:260px;box-shadow:0 4px 14px rgba(0,0,0,0.18);}
   #toolmore{display:none;flex-wrap:wrap;gap:8px;width:100%;} #toolmore.open{display:flex;}
+  #toolset{display:none;flex-wrap:wrap;gap:8px;width:100%;} #toolset.open{display:flex;}
+  /* the filter chips: one row that slides sideways, not four stacked rows */
+  #chips{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding-bottom:2px;}
+  #chips::-webkit-scrollbar{display:none;}
+  #chips .chip{flex:none;white-space:nowrap;}
+  /* a lead as two lines; tap it for the whole card */
+  .card.mini{padding:10px 12px;margin-bottom:8px;cursor:pointer;}
+  .card.mini .who{font-size:14.5px;}
+  .card.mini .mini2{font-size:12.5px;color:#555;margin-top:4px;line-height:1.45;}
+  .card.mini .mini2 .next{font-weight:700;}
+  #list .card.mini .badge{white-space:nowrap;max-width:none;}
+  .cardclose{background:none;border:1px solid #d5ddd9;border-radius:8px;color:#555;font-size:11.5px;font-weight:700;cursor:pointer;font-family:inherit;padding:6px 10px;min-height:34px;margin-left:6px;flex:none;}
+  #viewhint{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11.5px;color:#707070;margin:-4px 2px 8px;}
+  #viewhint button{white-space:nowrap;background:none;border:none;color:#0F6E56;font-weight:700;font-size:11.5px;cursor:pointer;font-family:inherit;padding:8px 4px;min-height:36px;}
+  /* the Email panel: four tabs instead of one six-screen scroll */
+  #blastPanel[data-tab="send"] > [data-et]:not([data-et="send"]),
+  #blastPanel[data-tab="auto"] > [data-et]:not([data-et="auto"]),
+  #blastPanel[data-tab="text"] > [data-et]:not([data-et="text"]),
+  #blastPanel[data-tab="out"]  > [data-et]:not([data-et="out"]){display:none!important;}
+  #blastPanel:not(.plain-open):not([data-tab="all"]) > .pl-part{display:none!important;}
+  /* the two status lines under the tiles, as one box */
+  #statusbox{background:#fff;border-radius:12px;box-shadow:0 1px 4px rgba(0,0,0,0.06);margin-bottom:12px;overflow:hidden;}
+  #statusbox > div{margin:0!important;border-radius:0!important;box-shadow:none!important;padding:7px 14px!important;font-size:11.5px!important;}
+  #statusbox > div + div{border-top:1px solid #f1f3f2;}
+  details.wb-more{margin-top:6px;font-size:11.5px;color:#555;} details.wb-more summary{cursor:pointer;color:#0F6E56;font-weight:700;padding:4px 0;}
   .ins .fold > h4{cursor:pointer;margin-top:10px;}
   .fold > :first-child .fsum{display:none;}
   .fold.folded > :first-child .fsum{display:inline;}
@@ -164,8 +189,10 @@
     <!-- The one number that changes what you do today: how fast leads are
          getting their first call. Lives outside the collapsed panel on
          purpose. -->
+    <div id="statusbox" style="display:none;">
     <div id="health" style="display:none;border-radius:12px;padding:9px 14px;margin-bottom:12px;font-size:12px;line-height:1.5;"></div>
     <div id="speedline" style="display:none;background:#fff;border-radius:12px;padding:10px 14px;margin-bottom:12px;font-size:12.5px;color:#444;box-shadow:0 1px 4px rgba(0,0,0,0.06);line-height:1.5;"></div>
+    </div>
     <!-- The dashboards used to sit above the leads and push them two full
          phone screens down - on a page called Lead Tracker, opened to see
          who to call. They are one tap away now, and the tap is remembered,
@@ -257,15 +284,18 @@
       <button class="copybtn" onclick="toggleWait()" id="waitBtn">&#128205; Out of area</button>
       <button class="copybtn" onclick="toggleQR()" id="qrBtn">&#128241; Sign scans</button>
       <button class="copybtn" onclick="openTerritory()">&#128506;&#65039; Territory</button>
-      <button class="copybtn" onclick="setWho()" id="whoBtn">&#128100; Who am I?</button>
       <button class="copybtn owner-only" onclick="toggleTeam()" id="teamBtn">&#128101; Team</button>
       <button class="copybtn" onclick="toggleBlast()" id="blastBtn">&#9993;&#65039; Email</button>
       <button class="copybtn" onclick="toggleImport()" id="importBtn">&#11014;&#65039; Import</button>
       <button class="copybtn" onclick="toggleDeoSeason()" id="deoBtn" title="Deodorize &amp; sanitize is a warm-weather service. Flip this when it drops below 50 or warms back up; the website prices by it.">&#129532; Deodorize season</button>
+      <button class="copybtn" onclick="toggleToolSet()" id="toolSetBtn" aria-expanded="false" aria-controls="toolset">&#9881;&#65039; Settings &#9662;</button>
+      <div id="toolset">
+      <button class="copybtn" onclick="setWho()" id="whoBtn">&#128100; Who am I?</button>
       <button class="copybtn" onclick="toggleTests()" id="testBtn">&#129514; Test leads</button>
       <button class="copybtn" onclick="exportCsv()">&#11015;&#65039; Download CSV</button>
       <button class="copybtn" onclick="copyEmails()">Copy emails</button>
       <button class="copybtn" onclick="lockTracker()" id="lockBtn" style="color:#c0392b;border-color:#e0b4ad;">&#128274; Lock</button>
+      </div>
       </div>
     </div>
     <div id="teamPanel" class="owner-only" style="display:none;background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 5px rgba(0,0,0,0.07);">
@@ -416,14 +446,14 @@
         <div style="font-weight:800;font-size:15px;">&#9993;&#65039; Email blast</div>
         <button onclick="toggleBlast()" style="background:none;border:none;color:#707070;font-size:13px;cursor:pointer;font-family:inherit;min-height:40px;">Close</button>
       </div>
-      <div style="font-size:12.5px;color:#555;line-height:1.6;margin-bottom:10px;">One message, sent as a separate email to each person from the office mailbox, info@clpropetservices.com, through Microsoft. Replies land in Outlook. Use <code>{first}</code>, <code>{price}</code> and <code>{plan}</code> and they fill in per person. Everyone emailed gets stamped, so running the same promotion twice only reaches the people it missed. <span id="bl-quota" style="color:#0F6E56;font-weight:700;"></span></div>
-      <div id="optOutBox" style="background:#F7F9F8;border:1px solid #DCE6E1;border-radius:12px;padding:12px;margin-bottom:12px;">
+      <div class="chips" id="em-tabs" style="margin-bottom:10px;"><button class="chip" data-tab="send" onclick="emTab('send')">Send an email</button><button class="chip" data-tab="auto" onclick="emTab('auto')">Automatic emails</button><button class="chip" data-tab="text" onclick="emTab('text')">Text lists</button><button class="chip" data-tab="out" onclick="emTab('out')">Opted out</button></div>
+      <div data-et="out" id="optOutBox" style="background:#F7F9F8;border:1px solid #DCE6E1;border-radius:12px;padding:12px;margin-bottom:12px;">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><span style="flex:1 1 180px;font-size:12.5px;"><strong>&#128683; Opted out of emails: <span id="oo-count">0</span></strong><br><span style="color:#555;">Someone replied STOP? Put their email address here. They are skipped by every email the tracker sends, from then on.</span></span><button class="copybtn" onclick="toggleOptOuts()">Show the list</button></div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;"><input id="oo-email" type="email" inputmode="email" autocomplete="off" placeholder="their email address" style="flex:1 1 190px;min-width:0;padding:9px;border:1px solid #ddd;border-radius:8px;font-size:13px;font-family:inherit;"><button class="copybtn" style="background:#B3261E;color:#fff;border-color:#B3261E;" onclick="optOutByEmail()">Take them off</button></div>
         <div id="oo-msg" style="font-size:12px;margin-top:6px;"></div>
         <div id="oo-list" style="display:none;margin-top:8px;"></div>
       </div>
-      <div id="designBox" style="border:2px solid #E0A458;background:#FFF9EF;border-radius:12px;padding:12px;margin-bottom:12px;">
+      <div data-et="send" id="designBox" style="border:2px solid #E0A458;background:#FFF9EF;border-radius:12px;padding:12px;margin-bottom:12px;">
         <div style="font-weight:800;font-size:14px;margin-bottom:2px;">&#10024; Designed emails</div>
         <div style="font-size:12px;color:#555;line-height:1.5;margin-bottom:8px;">A finished email with a header picture, for a holiday, a weather notice, a sale or an event. Pick who gets it, change any of the words, look at it, send one to the office first, then send it.</div>
         <div id="de-picks" class="chips" style="margin-bottom:8px;"></div>
@@ -445,21 +475,23 @@
         <div id="de-status" style="font-size:12px;color:#555;margin-top:6px;line-height:1.5;"></div>
         <div id="de-stats"></div>
       </div>
-      <label style="display:flex;align-items:flex-start;gap:8px;background:#F3F8F5;border-radius:10px;padding:9px 12px;font-size:12.5px;margin-bottom:10px;"><input type="checkbox" id="fu-auto-box" onchange="toggleFuEmails(this.checked)" style="margin-top:3px;"><span><strong>Automatic follow-ups for quotes that went quiet.</strong> <span class="office-note" style="color:#b45309;"></span> Two days after a quote with no answer, a short email from Jesse with their price; one more at six days; then it stops. It also stops the moment they accept, decline, get a call or a text, or ask to be left alone. Sent from the business account each morning at 9. <span id="fu-stat" style="color:#0F6E56;"></span></span></label>
-      <label style="display:flex;align-items:flex-start;gap:8px;background:#F3F8F5;border-radius:10px;padding:9px 12px;font-size:12.5px;margin-bottom:10px;"><input type="checkbox" id="we-auto-box" onchange="toggleWelcomeEmails(this.checked)" style="margin-top:3px;"><span><strong>Welcome sequence for new customers.</strong> <span class="office-note" style="color:#b45309;"></span> The day after someone starts, a what-to-expect email with their day and how to reach us. A month in, a how-are-we-doing with the Google review link (counts as the review ask, so the card does not ask again). Nothing for paused customers or opt-outs. <span id="we-stat" style="color:#0F6E56;"></span></span></label>
-      <label style="display:flex;align-items:flex-start;gap:8px;background:#F3F8F5;border-radius:10px;padding:9px 12px;font-size:12.5px;margin-bottom:10px;"><input type="checkbox" id="pr-auto-box" onchange="togglePayReminders(this.checked)" style="margin-top:3px;"><span><strong>Payment reminders every Monday.</strong> <span class="office-note" style="color:#b45309;"></span> Anyone 14 or more days behind gets one plain note from the office with the amount; never twice inside 14 days, never to opt-outs. The Remind button on the Owed list does the same for one person. <span id="pr-stat" style="color:#0F6E56;"></span></span></label>
-      <div id="auto-switches"></div>
-      <div class="owner-only" style="display:flex;gap:6px;align-items:center;margin:-4px 0 10px;flex-wrap:wrap;font-size:12px;"><span>Monday email to:</span><input id="owner-email" type="email" placeholder="Corey's email (blank = the office mailbox)" style="flex:1 1 200px;padding:7px 9px;border:1px solid #ddd;border-radius:8px;font-size:12px;font-family:inherit;min-width:0;"><button onclick="saveOwnerEmail()" style="padding:6px 10px;min-height:32px;font-size:11.5px;">Save</button></div>
-      <div style="display:flex;align-items:center;gap:8px;background:#F3F8F5;border-radius:10px;padding:9px 12px;font-size:12.5px;margin-bottom:10px;flex-wrap:wrap;"><span style="flex:1 1 200px;"><strong>Referral links to every customer.</strong> Each active customer gets their own link and their account page, once in six months. You see the email first.</span><button class="copybtn" onclick="refInvite(false)">&#128279; Send referral links</button></div>
-      <div style="background:#F3F8F5;border-radius:10px;padding:9px 12px;font-size:12.5px;margin-bottom:10px;"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><span style="flex:1 1 200px;"><strong>&#127873; Neighbor promo by text.</strong> A neighbor starts through their link and both get 10% off for 3 months, the neighbor&rsquo;s initial clean waived. It stacks, up to 5 neighbors (50%).</span><button class="copybtn" onclick="neighborList()">&#128172; Text list</button></div><div id="npList"></div></div>
-      <div style="background:#F3F8F5;border-radius:10px;padding:9px 12px;font-size:12.5px;margin-bottom:10px;"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><span style="flex:1 1 200px;"><strong>&#128075; Quote check-in by text.</strong> Everyone marked called or not interested: &ldquo;we never heard back about your quote, it was $85/mo, call or text us.&rdquo; No offer attached.</span><button class="copybtn" onclick="checkinList()">&#128172; Text list</button></div><div id="qcList"></div></div>
-      <div style="font-weight:700;font-size:13px;margin:4px 0;">Campaign calendar</div>
-      <div style="font-size:11.5px;color:#707070;margin-bottom:6px;">Four seasonal emails, each on its date, once a year, to the people it is for. Tick the ones you want; change a date if you like. Each needs the office mailbox, like everything else here.</div>
-      <div id="campaign-cal" style="margin-bottom:10px;"></div>
-      <div id="email-week" style="font-size:12px;color:#555;background:#fff;border:1px solid #E4EBE7;border-radius:10px;padding:8px 12px;margin-bottom:10px;"></div>
-      <div style="font-weight:700;font-size:13px;margin-bottom:4px;">Who</div>
-      <div id="bl-who" style="display:grid;gap:6px;font-size:12.5px;margin-bottom:10px;"></div>
-      <div style="display:grid;gap:8px;font-size:12.5px;">
+      <label data-et="auto" style="display:flex;align-items:flex-start;gap:8px;background:#F3F8F5;border-radius:10px;padding:9px 12px;font-size:12.5px;margin-bottom:10px;"><input type="checkbox" id="fu-auto-box" onchange="toggleFuEmails(this.checked)" style="margin-top:3px;"><span><strong>Automatic follow-ups for quotes that went quiet.</strong> <span class="office-note" style="color:#b45309;"></span> Two days after a quote with no answer, a short email from Jesse with their price; one more at six days; then it stops. It also stops the moment they accept, decline, get a call or a text, or ask to be left alone. Sent from the business account each morning at 9. <span id="fu-stat" style="color:#0F6E56;"></span></span></label>
+      <label data-et="auto" style="display:flex;align-items:flex-start;gap:8px;background:#F3F8F5;border-radius:10px;padding:9px 12px;font-size:12.5px;margin-bottom:10px;"><input type="checkbox" id="we-auto-box" onchange="toggleWelcomeEmails(this.checked)" style="margin-top:3px;"><span><strong>Welcome sequence for new customers.</strong> <span class="office-note" style="color:#b45309;"></span> The day after someone starts, a what-to-expect email with their day and how to reach us. A month in, a how-are-we-doing with the Google review link (counts as the review ask, so the card does not ask again). Nothing for paused customers or opt-outs. <span id="we-stat" style="color:#0F6E56;"></span></span></label>
+      <label data-et="auto" style="display:flex;align-items:flex-start;gap:8px;background:#F3F8F5;border-radius:10px;padding:9px 12px;font-size:12.5px;margin-bottom:10px;"><input type="checkbox" id="pr-auto-box" onchange="togglePayReminders(this.checked)" style="margin-top:3px;"><span><strong>Payment reminders every Monday.</strong> <span class="office-note" style="color:#b45309;"></span> Anyone 14 or more days behind gets one plain note from the office with the amount; never twice inside 14 days, never to opt-outs. The Remind button on the Owed list does the same for one person. <span id="pr-stat" style="color:#0F6E56;"></span></span></label>
+      <div data-et="auto" id="auto-switches"></div>
+      <div data-et="auto" class="owner-only" style="display:flex;gap:6px;align-items:center;margin:-4px 0 10px;flex-wrap:wrap;font-size:12px;"><span>Monday email to:</span><input id="owner-email" type="email" placeholder="Corey's email (blank = the office mailbox)" style="flex:1 1 200px;padding:7px 9px;border:1px solid #ddd;border-radius:8px;font-size:12px;font-family:inherit;min-width:0;"><button onclick="saveOwnerEmail()" style="padding:6px 10px;min-height:32px;font-size:11.5px;">Save</button></div>
+      <div data-et="send" style="display:flex;align-items:center;gap:8px;background:#F3F8F5;border-radius:10px;padding:9px 12px;font-size:12.5px;margin-bottom:10px;flex-wrap:wrap;"><span style="flex:1 1 200px;"><strong>Referral links to every customer.</strong> Each active customer gets their own link and their account page, once in six months. You see the email first.</span><button class="copybtn" onclick="refInvite(false)">&#128279; Send referral links</button></div>
+      <div data-et="text" style="background:#F3F8F5;border-radius:10px;padding:9px 12px;font-size:12.5px;margin-bottom:10px;"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><span style="flex:1 1 200px;"><strong>&#127873; Neighbor promo by text.</strong> A neighbor starts through their link and both get 10% off for 3 months, the neighbor&rsquo;s initial clean waived. It stacks, up to 5 neighbors (50%).</span><button class="copybtn" onclick="neighborList()">&#128172; Text list</button></div><div id="npList"></div></div>
+      <div data-et="text" style="background:#F3F8F5;border-radius:10px;padding:9px 12px;font-size:12.5px;margin-bottom:10px;"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;"><span style="flex:1 1 200px;"><strong>&#128075; Quote check-in by text.</strong> Everyone marked called or not interested: &ldquo;we never heard back about your quote, it was $85/mo, call or text us.&rdquo; No offer attached.</span><button class="copybtn" onclick="checkinList()">&#128172; Text list</button></div><div id="qcList"></div></div>
+      <div data-et="auto" style="font-weight:700;font-size:13px;margin:4px 0;">Campaign calendar</div>
+      <div data-et="auto" style="font-size:11.5px;color:#707070;margin-bottom:6px;">Four seasonal emails, each on its date, once a year, to the people it is for. Tick the ones you want; change a date if you like. Each needs the office mailbox, like everything else here.</div>
+      <div data-et="auto" id="campaign-cal" style="margin-bottom:10px;"></div>
+      <div data-et="auto" id="email-week" style="font-size:12px;color:#555;background:#fff;border:1px solid #E4EBE7;border-radius:10px;padding:8px 12px;margin-bottom:10px;"></div>
+      <div data-et="send" style="border-top:1px solid #eee;padding-top:8px;margin-top:6px;"><button id="plainBtn" onclick="togglePlain()" aria-expanded="false" style="width:100%;text-align:left;background:none;border:none;font-weight:800;font-size:14px;color:#1a1a1a;cursor:pointer;font-family:inherit;padding:8px 0;min-height:44px;display:flex;justify-content:space-between;align-items:center;"><span>&#9999;&#65039; Plain email, words only</span><span id="plainArrow" aria-hidden="true">&#9662;</span></button></div>
+      <div data-et="send" class="pl-part" style="font-size:12.5px;color:#555;line-height:1.6;margin-bottom:10px;">One message, sent as a separate email to each person from the office mailbox, info@clpropetservices.com, through Microsoft. Replies land in Outlook. Use <code>{first}</code>, <code>{price}</code> and <code>{plan}</code> and they fill in per person. Everyone emailed gets stamped, so running the same promotion twice only reaches the people it missed. <span id="bl-quota" style="color:#0F6E56;font-weight:700;"></span></div>
+      <div data-et="send" class="pl-part" style="font-weight:700;font-size:13px;margin-bottom:4px;">Who</div>
+      <div data-et="send" class="pl-part" id="bl-who" style="display:grid;gap:6px;font-size:12.5px;margin-bottom:10px;"></div>
+      <div data-et="send" class="pl-part" style="display:grid;gap:8px;font-size:12.5px;">
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
           <label>Promotion name <input id="bl-tag" placeholder="e.g. fall2026" style="padding:8px;border:1px solid #ddd;border-radius:8px;font-size:13px;width:140px;" oninput="renderBlast()"></label>
           <button class="copybtn" onclick="blastPreset('season')">Seasonal promotion</button>
@@ -471,11 +503,11 @@
         <div style="font-size:11.5px;color:#9aa5a0;">The footer below goes on every email by law: who sent it, where from, and how to opt out. A reply of STOP means tap &ldquo;No marketing emails&rdquo; under More on their card.</div>
         <div id="bl-preview" style="background:#F7F9F8;border:1px solid #E4EBE7;border-radius:10px;padding:10px 12px;font-size:12.5px;line-height:1.55;white-space:pre-wrap;color:#2B3A34;"></div>
       </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center;">
+      <div data-et="send" class="pl-part" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center;">
         <button class="copybtn" id="bl-send" onclick="sendBlast()" style="background:#188663;color:#fff;border-color:#188663;">Send</button>
         <span id="bl-status" style="font-size:12.5px;color:#555;"></span>
       </div>
-      <div id="bl-out" style="font-size:12.5px;line-height:1.6;color:#2B3A34;margin-top:8px;"></div>
+      <div data-et="send" class="pl-part" id="bl-out" style="font-size:12.5px;line-height:1.6;color:#2B3A34;margin-top:8px;"></div>
     </div>
     <div id="qrPanel" style="display:none;background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 5px rgba(0,0,0,0.07);">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
@@ -605,7 +637,85 @@ var ANSWER_FILTERS = [
      rather than a rule that quietly reshuffled everything else. */
   {k:'followup',   label:'\uD83D\uDD14 Follow-up due'}
 ];
-var FILTERS = [{k:'all',label:'All'}].concat(STATUSES).concat(ANSWER_FILTERS);
+/* The page used to open on All: five new leads somewhere among a hundred
+   customers and everyone who ever said no. It opens on what is waiting on
+   us instead; everything else is one tap along the row. */
+var FILTERS = [{k:'todo',label:'\u2705 To do'}, {k:'all',label:'All'}].concat(STATUSES).concat(ANSWER_FILTERS);
+function isTodo(l){
+  var st = l.status || 'new';
+  if (st === 'closed' || st === 'cancelled') return false;
+  if (followupDue(l)) return true;
+  if (st === 'called') return true;
+  if (st === 'new') return l.type === 'ACTIVATE' || quoteState(l) !== 'declined';
+  return false;
+}
+function setFilter(k){ filter = k; openCards = {}; render(); }
+/* Cards: two lines each until tapped. */
+var openCards = {};
+function cardsFull(){ try { return localStorage.getItem('clpps_cards') === 'full'; } catch (e) { return false; } }
+function setCardsFull(on){ try { localStorage.setItem('clpps_cards', on ? 'full' : 'mini'); } catch (e) {} openCards = {}; render(); }
+function cardIsOpen(id){ return cardsFull() || !!openCards[id]; }
+function leadById(id){ for (var i = 0; i < leads.length; i++) if (leads[i].id === id) return leads[i]; return null; }
+function openCard(id){
+  var l = leadById(id), el = document.getElementById('card-' + id); if (!l) return;
+  openCards[id] = 1;
+  if (el) el.outerHTML = cardHtml(l); else render();
+}
+function closeCard(id){
+  var l = leadById(id), el = document.getElementById('card-' + id);
+  delete openCards[id];
+  if (l && el){ el.outerHTML = compactHtml(l); var n = document.getElementById('card-' + id); if (n && n.getBoundingClientRect().top < 0) n.scrollIntoView({ block: 'center' }); }
+}
+/* The one thing to do next, for the second line of a compact card. */
+function shortDay(k){
+  var d = new Date(String(k).slice(0, 10) + 'T12:00:00'); if (isNaN(d)) return String(k || '');
+  return MONTH_NAMES[d.getMonth()] + ' ' + d.getDate() + (d.getFullYear() !== new Date().getFullYear() ? ', ' + d.getFullYear() : '');
+}
+function nextStep(l, fu){
+  var st = l.status || 'new', red = '#c0392b', amber = '#b45309', green = '#0F6E56', grey = '#707070';
+  var todayK = new Date().toISOString().slice(0, 10);
+  if (st === 'closed'){
+    if (fu.ow) return { t: '$' + fu.ow + ' behind on payment', c: red };
+    if (isPaused(l)) return { t: 'Paused in Sweep&Go', c: grey };
+    var ci = null; try { ci = checkInfo(l); } catch (e) {}
+    if (ci) return { t: 'Check them in Sweep&Go', c: amber };
+    if (/^GIFT ORDER/.test(String(l.notes || '')) && !/\[PP:/.test(String(l.crmnotes || ''))) return { t: 'Gift order: mark prepaid once paid', c: amber };
+    if (isRecurring(l) ? !fu.day : !fu.sd) return { t: isRecurring(l) ? 'No service day set' : 'No visit date set', c: amber };
+    return { t: isRecurring(l) ? dayText(fu.day) : 'Visit ' + shortDay(fu.sd), c: green };
+  }
+  if (st === 'cancelled') return { t: 'Closed' + (fu.cx ? ' ' + shortDay(fu.cx) : ''), c: grey };
+  if (st === 'lost'){ var lo = ''; try { lo = lastOutreach(l); } catch (e) {} return { t: lo ? 'Offer sent ' + lo : (fu.qc ? 'Check-in texted ' + fu.qc : 'No offer sent yet'), c: grey }; }
+  if (/^GIFT ORDER/.test(String(l.notes || ''))) return { t: 'Gift order: email the invoice', c: red };
+  if (auths[l.id] && !fu.sgc) return { t: 'Said yes: put them in Sweep&Go', c: red };
+  if (fu.sgc && fu.qp) return { t: 'Set price and day in Sweep&Go', c: amber };
+  if (l.type === 'ACTIVATE' || auths[l.id]) return { t: fu.sd ? 'First visit ' + shortDay(fu.sd) : 'Wants to start: book the first visit', c: fu.sd ? green : red };
+  if (fu.date && fu.date <= todayK) return { t: 'Follow-up due ' + (fu.date === todayK ? 'today' : shortDay(fu.date)), c: red };
+  if (st === 'new'){
+    if (quoteState(l) === 'declined') return { t: 'Said no to the price', c: grey };
+    if (l.manual === 'YES') return { t: 'Needs a price from us', c: red };
+    var wh = uncalledHours(l);
+    if (wh >= 1) return { t: 'Not called yet, ' + (wh >= 24 ? Math.floor(wh / 24) + ' day' + (wh >= 48 ? 's' : '') : Math.round(wh) + ' hr'), c: wh >= 3 ? red : amber };
+    return { t: 'Call them', c: amber };
+  }
+  if (fu.date) return { t: 'Follow up ' + shortDay(fu.date), c: green };
+  if (fu.att || fu.tx) return { t: (fu.att ? fu.att + ' call' + (fu.att > 1 ? 's' : '') : '') + (fu.att && fu.tx ? ', ' : '') + (fu.tx ? fu.tx + ' text' + (fu.tx > 1 ? 's' : '') : '') + ', no follow-up set', c: amber };
+  return { t: 'No follow-up set', c: amber };
+}
+function compactHtml(l){
+  var st = l.status || 'new', fu = fuParse(l.crmnotes), nx = { t: '', c: '#707070' };
+  try { nx = nextStep(l, fu); } catch (e) {}
+  var badge = st === 'cancelled' ? ['cxl', 'CLOSED'] : st === 'closed' ? ['cls', '&#10003; ACTIVE'] : st === 'lost' ? ['lst', 'PASSED']
+    : l.type === 'ACTIVATE' ? ['act', 'WANTS TO START'] : l.type === 'COMMERCIAL' ? ['com', 'COMMERCIAL']
+    : l.type === 'DECLINED' ? ['lst', 'SAID NO'] : st === 'called' ? ['sav', 'CALLED'] : ['sav', l.manual === 'YES' ? 'NEEDS A PRICE' : 'NEW'];
+  var z = ''; try { z = zipOf(l); } catch (e) { z = l.zip || ''; }
+  var town = ''; try { town = (z || l.address) ? townOf(z, l) : ''; } catch (e) {} if (town === 'unknown') town = '';
+  var price = String(l.price || '').split(',')[0].split(' (')[0]; if (price.indexOf('$') < 0) price = priceLabel(l) || '';
+  var bits = [town, price].filter(function(x){ return x; }).map(esc);
+  return '<div class="card mini s-' + st + '" id="card-' + esc(l.id) + '" role="button" tabindex="0" aria-expanded="false" onclick="openCard(\'' + esc(l.id) + '\')" onkeydown="if (event.key === \'Enter\' || event.key === \' \'){ event.preventDefault(); openCard(\'' + esc(l.id) + '\'); }">' +
+    '<div class="row1"><div class="who">' + esc(l.name || '(no name)') + '</div><span class="badge ' + badge[0] + '">' + badge[1] + '</span></div>' +
+    '<div class="mini2">' + bits.join(' &middot; ') + (bits.length && nx.t ? ' &middot; ' : '') + (nx.t ? '<span class="next" style="color:' + nx.c + ';">' + esc(nx.t) + '</span>' : '') + '</div>' +
+  '</div>';
+}
 /* Page views are a row each and were re-downloaded, 13 months of them, on
    every refresh - and parsed on a phone. The leads list only needs the
    last 30 days of traffic; the full history is fetched the moment the
@@ -615,7 +725,7 @@ var TRAFFIC_DAYS_FULL = 400;
 var trafficDaysLoaded = 0;
 var rowsById = {};        // every row the sheet holds for an id, newest first - the deduped list keeps only the newest
 var QUIET_DAYS = 7;       // a called lead with no follow-up booked goes back on the list after this
-var leads = [], views = [], qviews = [], waitlist = [], outarea = [], auths = {}, spends = {}, config = {}, filter = 'all';
+var leads = [], views = [], qviews = [], waitlist = [], outarea = [], auths = {}, spends = {}, config = {}, filter = (function(){ try { return localStorage.getItem('clpps_start') === 'all' ? 'all' : 'todo'; } catch (e) { return 'todo'; } })();
 /* The key the backend wants with every read and write. Jesse and Corey
    chose to keep it built into the page rather than typed per phone. */
 /* Corey, once the money went on the page: a unique password. The page
@@ -713,7 +823,7 @@ function numbersOpen(){
    that was already live looked as if it had not worked. BUILD is stamped
    into this file and into version.json by tools/stamp-assets.py; when the
    two differ, a bar across the top offers the reload. */
-var BUILD = 'c7328d89';
+var BUILD = '7953da8f';
 function checkBuild(){
   try {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; })
@@ -1024,7 +1134,7 @@ function openQRFromAlert(){
 }
 function jumpToLead(id){
   markSeen(SEEN_A, id); markSeen(SEEN_L, id);
-  filter = 'all';
+  filter = 'all'; openCards[id] = 1;
   var s = document.getElementById('search');
   if (s) s.value = '';
   render();
@@ -1790,6 +1900,16 @@ function toggleToolMore(force){
   try { localStorage.setItem('clpps_toolmore', open ? 'open' : 'shut'); } catch (e) {}
 }
 try { if (localStorage.getItem('clpps_toolmore') === 'open') document.addEventListener('DOMContentLoaded', function(){ toggleToolMore(true); }); } catch (e) {}
+/* The five that get used a few times a year (who this phone is, test leads,
+   the CSV, the email list, the lock) sit one more tap in, under Settings. */
+function toggleToolSet(force){
+  var box = document.getElementById('toolset'), btn = document.getElementById('toolSetBtn'); if (!box) return;
+  var open = typeof force === 'boolean' ? force : !box.classList.contains('open');
+  box.classList.toggle('open', open);
+  if (btn){ btn.innerHTML = '&#9881;&#65039; Settings ' + (open ? '&#9652;' : '&#9662;'); btn.setAttribute('aria-expanded', open ? 'true' : 'false'); }
+  try { localStorage.setItem('clpps_toolset', open ? 'open' : 'shut'); } catch (e) {}
+}
+try { if (localStorage.getItem('clpps_toolset') === 'open') document.addEventListener('DOMContentLoaded', function(){ toggleToolSet(true); }); } catch (e) {}
 function toggleNumbers(){
   var box = document.getElementById('numbers'), open = box.style.display === 'none';
   box.style.display = open ? 'block' : 'none';
@@ -1801,7 +1921,7 @@ function toggleNumbers(){
   try { localStorage.setItem('clpps_numbers', open ? 'open' : 'shut'); } catch (e) {}
 }
 /* The controls a card does not need for where its lead is, tucked away. */
-function openMore(id){ var box = document.getElementById('more-' + id); if (box && box.style.display === 'none') toggleMore(id); if (box) box.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+function openMore(id){ if (!document.getElementById('more-' + id)) openCard(id); var box = document.getElementById('more-' + id); if (box && box.style.display === 'none') toggleMore(id); if (box) box.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
 function toggleMore(id){
   var box = document.getElementById('more-' + id), btn = document.getElementById('morebtn-' + id);
   if (!box) return;
@@ -2396,7 +2516,8 @@ function visible(){
     // ("Said no"), or we rang them and marked it ourselves ("Not interested").
     // Interested is everybody who is neither - including people who asked for
     // a price today and have not answered yet.
-    if (filter === 'saidno'){ if (quoteState(l) !== 'declined') return false; }
+    if (filter === 'todo'){ if (!s && !isTodo(l)) return false; }
+    else if (filter === 'saidno'){ if (quoteState(l) !== 'declined') return false; }
     else if (filter === 'interested'){ if (quoteState(l) === 'declined' || st === 'lost') return false; }
     else if (filter === 'followup'){ if (!followupDue(l)) return false; }
     else if (filter === 'tocheck'){ if (!checkInfo(l)) return false; }
@@ -4138,10 +4259,28 @@ function fuEmailStats(){
   leads.forEach(function(l){ if (!isLead(l)) return; var fu = fuParse(l.crmnotes); if (!fu.fe) return; sent++; if (wonLead(l)) won++; });
   return { sent: sent, won: won };
 }
+/* The Email panel was one scroll nearly six phone screens long. Four tabs;
+   the one last used is remembered on this phone. */
+function emTab(k){
+  var p = document.getElementById('blastPanel'); if (!p) return;
+  if (!k){ try { k = localStorage.getItem('clpps_emtab'); } catch (e) {} }
+  if (['send', 'auto', 'text', 'out', 'all'].indexOf(k) < 0) k = 'send';
+  p.setAttribute('data-tab', k);
+  try { localStorage.setItem('clpps_emtab', k); } catch (e) {}
+  var tb = document.getElementById('em-tabs');
+  if (tb) Array.prototype.forEach.call(tb.querySelectorAll('.chip'), function(c){ c.classList.toggle('on', c.getAttribute('data-tab') === k); });
+}
+function togglePlain(force){
+  var p = document.getElementById('blastPanel'), open = typeof force === 'boolean' ? force : !p.classList.contains('plain-open');
+  p.classList.toggle('plain-open', open);
+  var b = document.getElementById('plainBtn'), a = document.getElementById('plainArrow');
+  if (b) b.setAttribute('aria-expanded', open ? 'true' : 'false'); if (a) a.innerHTML = open ? '&#9652;' : '&#9662;';
+}
 function toggleBlast(){
   var p = document.getElementById('blastPanel'), opening = p.style.display === 'none';
   p.style.display = opening ? 'block' : 'none';
   if (!opening) return;
+  emTab();
   var fb = document.getElementById('fu-auto-box'); if (fb) fb.checked = fuEmailsOn();
   var wb = document.getElementById('we-auto-box'); if (wb) wb.checked = welcomeOn();
   var pb = document.getElementById('pr-auto-box'); if (pb) pb.checked = payRemindersOn();
@@ -4889,7 +5028,7 @@ function terrDrawHomes(){
 }
 /* Jump to one lead's card, whatever the list is filtered to. */
 function jumpToLead(id){
-  filter = 'all';
+  filter = 'all'; openCards[id] = 1;
   try { document.getElementById('search').value = ''; } catch (e) {}
   render();
   var el = document.getElementById('card-' + id);
@@ -6028,7 +6167,17 @@ function wbText(l, kind, sub){
 /* The same two buttons on the card itself, for anyone whose account closed
    or who was marked not interested. Jesse looked for them here: "I thought
    we built that... but I don't see it". */
-function winbackCardRow(l){
+/* A past customer's card carried the win-back box, then a check-in row under
+   it, each with its own explanation. One box now: the offer, the day, every
+   button in one row, and the reasoning a tap away. */
+function reachRow(l){
+  var ci = checkinOk(l), fu = fuParse(l.crmnotes);
+  var extra = ci ? '<span class="qc-card" style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;">' + checkinBtn(l, 'Text a check-in') + (fu.qc ? '<span style="font-size:11.5px;color:#707070;">sent ' + esc(fu.qc) + '</span>' : '') + '</span>' : '';
+  var wb = winbackCardRow(l, extra);
+  if (!wb) return checkinRow(l);
+  return wb.indexOf('qc-card') >= 0 || !ci ? wb : wb + checkinRow(l);
+}
+function winbackCardRow(l, extraBtn){
   var st = l.status || 'new', left = st === 'cancelled';
   if (!left && !(st === 'lost' || quoteState(l) === 'declined')) return '';
   if (st === 'closed') return '';
@@ -6039,19 +6188,21 @@ function winbackCardRow(l){
   var kind = left && sub === 'season' ? 'spring' : 'winback';
   var btn = 'display:inline-block;border-radius:8px;padding:9px 12px;font-size:12px;font-weight:700;text-decoration:none;min-height:40px;line-height:22px;cursor:pointer;font-family:inherit;';
   var call = left && sub === 'service', o = todayOffer(l), bk = backDay(l), mi = function(x){ return x.added < 10 ? x.added.toFixed(1) : Math.round(x.added); };
-  var was = dayKeys(fu.day).join(','), dayLine = bk ? '<div class="wb-day" style="font-size:12px;margin-top:4px;">&#128663; <strong>Best day if they come back: ' + bk.picks.map(function(x){ return dayLabel(x.day); }).join(' + ') + '</strong> <span style="color:#555;">(' + bk.picks.map(function(x){ return esc(bestDayWhy(x, l)) + ', adds ~' + mi(x) + ' mi'; }).join('; ') + ')' +
-      (bk.next ? ' &middot; next best ' + dayLabel(bk.next.day) + ', adds ~' + mi(bk.next) + ' mi' : '') + (was && was !== bk.val ? ' &middot; they were on ' + esc(dayText(was)) + ' before' : '') + (bk.approx ? ' &middot; placed at the ZIP centre until the home is pinned' : '') + '. The message tells them this day.</span></div>'
-    : '<div class="wb-day" style="font-size:11.5px;color:#b45309;margin-top:4px;">&#128663; No day can be suggested: this card has no address or ZIP we can place on the map.</div>';
+  var was = dayKeys(fu.day).join(','); var dayLine = bk ? '<div class="wb-day" style="font-size:12px;margin-top:4px;">&#128663; <strong>Best day if they come back: ' + bk.picks.map(function(x){ return dayLabel(x.day); }).join(' + ') + '</strong></div>' : '', dayWhy = bk ? '<div class="wb-why" style="margin-top:3px;">&#128663; Why that day: ' + bk.picks.map(function(x){ return esc(bestDayWhy(x, l)) + ', adds ~' + mi(x) + ' mi'; }).join('; ') +
+      (bk.next ? ' &middot; next best ' + dayLabel(bk.next.day) + ', adds ~' + mi(bk.next) + ' mi' : '') + (was && was !== bk.val ? ' &middot; they were on ' + esc(dayText(was)) + ' before' : '') + (bk.approx ? ' &middot; placed at the ZIP centre until the home is pinned' : '') + '. The message tells them this day.</div>' : '';
+  if (!bk) dayLine = '<div class="wb-day" style="font-size:11.5px;color:#b45309;margin-top:4px;">&#128663; No day can be suggested: this card has no address or ZIP we can place on the map.</div>';
   var told = o ? 'They will be told: $' + o.now + '/mo now' + (o.was && o.was !== o.now ? ' (was $' + o.was + ')' : '') + (o.switched ? ' for ' + o.plan.toLowerCase() : '') + ', $' + o.disc + '/mo for the first ' + COMEBACK_MONTHS + ' months.' : 'No price can be worked out for this card (' + (!zipOf(l) ? 'no ZIP' : 'a custom yard or 5+ dogs') + '), so the message offers the discount and asks them to reply for the exact price.';
   return box('<div style="font-weight:700;">&#128154; Win them back: ' + COMEBACK_PCT + '% off for ' + COMEBACK_MONTHS + ' months, initial clean fee waived' + (last ? ' <span style="font-weight:600;color:#707070;">&middot; last sent ' + esc(last) + '</span>' : '') + '</div>' +
-    '<div class="wb-told" style="font-size:11.5px;color:' + (o ? '#555' : '#b45309') + ';margin-top:2px;">' + told + '</div>' +
     dayLine +
     (call ? '<div style="font-size:11.5px;color:#555;margin-top:2px;">They left unhappy, so a call comes first.</div>' : '') +
     '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">' +
     (call && d ? '<a href="tel:+' + esc(d) + '" style="' + btn + 'background:#188663;color:#fff;">&#128222; Call</a>' : '') +
     (d ? '<a class="wb-text" href="sms:' + esc(d) + '?&body=' + encodeURIComponent(wbText(l, kind, sub)).replace(/'/g, '%27') + '" onclick="wbTexted(\'' + esc(l.id) + '\')" style="' + btn + (call ? 'background:#fff;color:#0F6E56;border:1.5px solid #0F6E56;' : 'background:#188663;color:#fff;') + '">&#128172; Text the offer</a>' : '<span style="font-size:11.5px;color:#9aa5a0;align-self:center;">no phone on file</span>') +
     (call ? '' : (blastEmailOk(l.email) && !fu.noem ? '<button class="wb-email" onclick="outreach(\'' + esc(l.id) + '\',\'' + kind + '\',\'' + esc(sub) + '\')" style="' + btn + 'background:#fff;color:#0F6E56;border:1.5px solid #0F6E56;">&#9993;&#65039; Email the offer</button>' : '<span style="font-size:11.5px;color:#9aa5a0;align-self:center;">' + (fu.noem ? 'asked for no emails' : 'no email on file') + '</span>')) +
-    '</div>');
+    (extraBtn || '') +
+    '</div>' +
+    '<details class="wb-more"><summary>What the message says</summary><div class="wb-told" style="color:' + (o ? '#555' : '#b45309') + ';">' + told + '</div>' + dayWhy +
+    (extraBtn ? '<div style="margin-top:3px;">&#128075; The check-in is a plain reminder of their quote' + (checkinQuote(l) ? ' (' + esc(checkinQuote(l)) + ')' : '') + ', with no offer in it.</div>' : '') + '</details>');
 }
 function wbTexted(id){
   var l = leads.filter(function(x){ return x.id === id; })[0]; if (!l) return;
@@ -8366,7 +8517,7 @@ function dupLine(l){
   return '<div style="color:#7a5c00;font-size:12px;margin-top:4px;">&#128257; Same ' +
     (dupKeys(l).some(function(k){ return k.charAt(0) === 'p' && (dupIdx[k] || []).length > 1; }) ? 'phone' : 'email') + ' as ' +
     others.slice(0, 2).map(function(o){
-      return '<a href="#card-' + esc(o.id) + '" style="color:#7a5c00;font-weight:700;">' + esc(o.name || '(no name)') + '</a> (' +
+      return '<a href="#card-' + esc(o.id) + '" onclick="jumpToLead(\'' + esc(o.id) + '\');return false;" style="color:#7a5c00;font-weight:700;">' + esc(o.name || '(no name)') + '</a> (' +
         esc(whenText(o.created, true)) + ', ' + state(o) + (o.price ? ', ' + esc(String(o.price).split(',')[0]) : '') + ')';
     }).join(' and ') + (others.length > 2 ? ' and ' + (others.length - 2) + ' more' : '') + '</div>';
 }
@@ -8417,6 +8568,7 @@ function render(){
     return quoteState(l) !== 'declined' && st !== 'lost' && st !== 'cancelled';
   }).length;
   counts.followup = leads.filter(followupDue).length;
+  counts.todo = leads.filter(isTodo).length;
   try { counts.tocheck = checkList().length; } catch (e) { counts.tocheck = 0; }
   // "New" on its own read as more than "Interested", because a refusal we
   // have not acted on yet is also status new. The tile means the calls
@@ -8426,21 +8578,26 @@ function render(){
     return (l.status || 'new') === 'new' && quoteState(l) !== 'declined';
   }).length;
   document.getElementById('stats').innerHTML =
-    '<div class="stat" onclick="filter=\'interested\';render()" style="cursor:pointer;"><div class="n" style="color:#188663">' + counts.interested + '</div><div class="l">Interested</div></div>' +
-    '<div class="stat" onclick="filter=\'new\';render()" style="cursor:pointer;"><div class="n" style="color:#2980ef">' + newToCall + '</div><div class="l">New to call</div></div>' +
-    (function(){ var out = 0, tc = 0; try { out = dormantList().length; tc = checkList().length; } catch (e) {} return '<div class="stat" onclick="filter=\'closed\';render()" style="cursor:pointer;"><div class="n" style="color:#188663">' + settledActive(counts.closed - out, 'top') + '</div><div class="l">Active' + (tc ? ' <span style="color:#b45309;text-transform:none;letter-spacing:0;">&middot; ' + tc + ' to check</span>' : '') + '</div></div>'; })() +
-    '<div class="stat" onclick="filter=\'saidno\';render()" style="cursor:pointer;"><div class="n" style="color:#b45309">' + counts.saidno + '</div><div class="l">Said no</div></div>';
+    '<div class="stat" onclick="setFilter(\'interested\')" style="cursor:pointer;"><div class="n" style="color:#188663">' + counts.interested + '</div><div class="l">Interested</div></div>' +
+    '<div class="stat" onclick="setFilter(\'new\')" style="cursor:pointer;"><div class="n" style="color:#2980ef">' + newToCall + '</div><div class="l">New to call</div></div>' +
+    (function(){ var out = 0, tc = 0; try { out = dormantList().length; tc = checkList().length; } catch (e) {} return '<div class="stat" onclick="setFilter(\'closed\')" style="cursor:pointer;"><div class="n" style="color:#188663">' + settledActive(counts.closed - out, 'top') + '</div><div class="l">Active' + (tc ? ' <span style="color:#b45309;text-transform:none;letter-spacing:0;">&middot; ' + tc + ' to check</span>' : '') + '</div></div>'; })() +
+    '<div class="stat" onclick="setFilter(\'saidno\')" style="cursor:pointer;"><div class="n" style="color:#b45309">' + counts.saidno + '</div><div class="l">Said no</div></div>';
   document.getElementById('chips').innerHTML = FILTERS.map(function(f){
-    return '<button class="chip' + (filter === f.k ? ' on' : '') + '" onclick="filter=\'' + f.k + '\';render()">' + f.label +
+    return '<button class="chip' + (filter === f.k ? ' on' : '') + '" onclick="setFilter(\'' + f.k + '\')">' + f.label +
       (f.k === 'all' ? '' : ' (' + (counts[f.k] || 0) + ')') + '</button>';
   }).join('');
+  try { var onChip = document.querySelector('#chips .chip.on'), chipBox = document.getElementById('chips'); if (onChip && chipBox && chipBox.scrollWidth > chipBox.clientWidth){ var cl = onChip.offsetLeft - chipBox.offsetLeft; if (cl < chipBox.scrollLeft || cl + onChip.offsetWidth > chipBox.scrollLeft + chipBox.clientWidth) chipBox.scrollLeft = Math.max(0, cl - 40); } } catch (e) {}
+  try { var sbx = document.getElementById('statusbox'); if (sbx) sbx.style.display = ['health', 'speedline'].some(function(id){ var e = document.getElementById(id); return e && e.style.display !== 'none'; }) ? 'block' : 'none'; } catch (e) {}
   var v = visible();
+  var searching = !!(document.getElementById('search').value || '').trim();
+  var hint = '<div id="viewhint"><span>' + (filter === 'todo' ? (searching ? 'Searching everyone, not just To do' : 'Waiting on us') : v.length + ' shown') + (cardsFull() ? '' : ' &middot; tap a name to open it') + '</span>' +
+    '<button id="cardsBtn" onclick="setCardsFull(' + (cardsFull() ? 'false' : 'true') + ')">' + (cardsFull() ? 'Short cards' : 'Full cards') + '</button></div>';
   if (!v.length){
     document.getElementById('list').innerHTML = '<div class="empty">' +
-      (leads.length ? 'Nothing matches this filter.' : 'No leads yet. The moment someone finishes the quote wizard on the website, they show up here.') + '</div>';
+      (!leads.length ? 'No leads yet. The moment someone finishes the quote wizard on the website, they show up here.'
+        : (filter === 'todo' && !searching ? 'Nothing is waiting on you right now.<br><button class="copybtn" style="margin-top:12px;" onclick="setFilter(\'all\')">Show everyone</button>' : 'Nothing matches this filter.')) + '</div>';
     return;
   }
-  var todayK = new Date().toISOString().slice(0, 10);
   /* Newest first, always, whichever chip is selected.
 
      This used to sort by urgency instead - anything overdue or waiting on
@@ -8456,7 +8613,11 @@ function render(){
      they are one tap away instead of scattered through the list by a rule
      nobody could see. */
   v.sort(function(a, b){ return leadWhen(b) - leadWhen(a); });
-  document.getElementById('list').innerHTML = v.map(function(l){
+  document.getElementById('list').innerHTML = hint + v.map(function(l){ return cardIsOpen(l.id) ? cardHtml(l) : compactHtml(l); }).join('');
+}
+/* One lead's whole card. */
+function cardHtml(l){
+    var todayK = new Date().toISOString().slice(0, 10);
     var st = l.status || 'new';
     var digits = String(l.phone||'').replace(/[^\d+]/g,'');
     var fu = fuParse(l.crmnotes);
@@ -8486,7 +8647,7 @@ function render(){
         (digits2 ? ' <a href="sms:' + esc(digits2) + '?&body=' + encodeURIComponent(expBody).replace(/'/g, '%27') + '" onclick="textLead(\'' + esc(l.id) + '\')" style="display:inline-block;margin-left:6px;background:#188663;color:#fff;border-radius:8px;padding:7px 11px;font-size:12px;text-decoration:none;">&#128172; Text them</a>' : '') + '</div>';
     }
     var wcRow = '';
-    wcRow = winbackCardRow(l) + checkinRow(l);
+    wcRow = reachRow(l);
     if (st === 'closed' && isPaused(l)){ var pzo = pauseOf(l); wcRow = '<div style="color:#707070;font-size:12px;font-weight:600;margin-top:6px;">&#9208;&#65039; Paused in Sweep&amp;Go' + (pzo.to ? ' until ' + esc(pzo.to) : '') + ' &mdash; off the route, still a customer</div>' + wcRow; }
     if (fu.sv && fu.sv !== 'skip') wcRow = '<div style="color:#7a4a00;font-size:12px;font-weight:600;margin-top:6px;">&#128737;&#65039; Save offer made ' + esc(fu.sv) + (st === 'closed' ? ' &mdash; still active' : '') + '</div>' + wcRow;
     var weLine = fu.we ? '<div style="font-size:12px;color:#555;margin-top:6px;">&#128075; Welcome email' + (fu.we.indexOf(',') > 0 ? 's' : '') + ' sent ' + esc(fu.we.split(',').map(function(x){ var p = x.split('@'); return (p[0] === '1' ? 'day 1' : 'day 30, with the review ask') + ' (' + p[1] + ')'; }).join(', ')) + '</div>' : '';
@@ -8636,7 +8797,7 @@ function render(){
     if (needsQuote) main += quoteRow; else extra += quoteRow;     // still owe them a price
     if (accepted && !passed) main += sdRow; else extra += sdRow;  // booking them in
     return '<div class="card s-' + st + '" id="card-' + esc(l.id) + '">' +
-      '<div class="row1"><div class="who">' + esc(l.name || '(no name)') + '</div>' +
+      '<div class="row1"><div class="who"' + (cardsFull() ? '' : ' onclick="closeCard(\'' + esc(l.id) + '\')" style="cursor:pointer;"') + '>' + esc(l.name || '(no name)') + '</div>' +
       '<span class="badge ' + (st === 'cancelled'
           ? 'cxl">ACCOUNT CLOSED' + (fu.cx ? ' &middot; ' + esc(honoredText(fu.cx + 'T12:00:00')) : '')
           : st === 'closed'
@@ -8652,7 +8813,8 @@ function render(){
                   : (l.type === 'ENQUIRY'
                       ? (l.manual === 'YES' ? 'sav">WAITING ON US FOR A PRICE'
                                             : 'sav">SHOWN A PRICE, NO ANSWER YET')
-                      : 'sav">SAVED QUOTE')))))) + '</span></div>' +
+                      : 'sav">SAVED QUOTE')))))) + '</span>' +
+      (cardsFull() ? '' : '<button class="cardclose" onclick="closeCard(\'' + esc(l.id) + '\')" aria-label="Close this card">&#9652; Close</button>') + '</div>' +
       '<div class="meta">' +
         (isSheetError(l.phone)
           ? '<span style="color:#c0392b;font-weight:700;">&#9888;&#65039; Phone lost by the spreadsheet</span> ' +
@@ -8711,7 +8873,6 @@ function render(){
         '</span>' +
       '</div>' +
     '</div>';
-  }).join('');
 }
 function renderTraffic(){
   if (!views.length){ return; }
