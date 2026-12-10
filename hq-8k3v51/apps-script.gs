@@ -1374,9 +1374,23 @@ function sgMinutes_(j) {
   if (j.start_time && j.end_time) { var ms = new Date(String(j.end_time).replace(' ', 'T')) - new Date(String(j.start_time).replace(' ', 'T')); if (ms > 0 && ms < 6 * 3600000) return ms / 60000; }
   return 0;
 }
+/* Sweep&Go began refusing this report for more than 31 days at a time in
+   December 2026 ("The date range cannot exceed 31 days, including both
+   dates"), which failed the visits half of every sync. Ask in windows of
+   31 days and join them. */
+var SG_JOBS_MAX_DAYS = 31;
+function sgJobsRange_(from, to) {
+  var out = [], a = from, guard = 0;
+  while (a <= to && guard++ < 12) {
+    var b = dayShift_(a, SG_JOBS_MAX_DAYS - 1); if (b > to) b = to;
+    out = out.concat(sgFetch_('/api/v2/report/completed_jobs_report?date_from=' + a + '&date_to=' + b).job_list || []);
+    a = dayShift_(b, 1);
+  }
+  return out;
+}
 function sgPullJobs_(dry) {
   var to = new Date().toISOString().slice(0, 10), from = new Date(Date.now() - JOBS_DAYS * 86400000).toISOString().slice(0, 10);
-  var d = sgFetch_('/api/v2/report/completed_jobs_report?date_from=' + from + '&date_to=' + to), list = d.job_list || [];
+  var list = sgJobsRange_(from, to);
   var rows = list.map(function(j) {
     var dogs = (String(j.service_plan_name || '').match(/^(\d+)d/) || [])[1] || '';
     return [String(j.date || '').slice(0, 10), j.commercial_name || ((j.first_name || '') + ' ' + (j.last_name || '')).trim(), String(j.zip || ''), String(j.status_name || '').toLowerCase(), j.skip_reason_title || '',
@@ -1816,7 +1830,7 @@ function invoiceVisits_(names, item) {
   if (from > to) return [];
   var cache = null, k = 'cjr_' + from + '_' + to, list = null;
   try { cache = CacheService.getScriptCache(); var hit = cache.get(k); if (hit) list = JSON.parse(hit); } catch (e) {}
-  if (!list) { try { list = sgFetch_('/api/v2/report/completed_jobs_report?date_from=' + from + '&date_to=' + to).job_list || []; } catch (e) { list = []; } try { if (cache) cache.put(k, JSON.stringify(list).slice(0, 90000), 3600); } catch (e2) {} }
+  if (!list) { try { list = sgJobsRange_(from, to); } catch (e) { list = []; } try { if (cache) cache.put(k, JSON.stringify(list).slice(0, 90000), 3600); } catch (e2) {} }
   return list.filter(function(j) { return names[sgNorm_(j.commercial_name || ((j.first_name || '') + ' ' + (j.last_name || '')).trim())]; })
     .map(function(j) { return { date: String(j.date || '').slice(0, 10), start: String(j.start_time || '').slice(11, 16), tech: String(j.assigned_to_name || '').split(/\s+/)[0] || '', minutes: Math.round(sgMinutes_(j)), status: String(j.status_name || '').toLowerCase(), skip: String(j.skip_reason_title || '') }; })
     .sort(function(a, b) { return a.date < b.date ? -1 : 1; });

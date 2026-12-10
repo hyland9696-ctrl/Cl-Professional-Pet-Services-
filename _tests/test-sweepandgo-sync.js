@@ -148,6 +148,12 @@ function fakeFetch(url, opts){
   if (!key) return { getResponseCode: () => 404, getContentText: () => '{"errors":["no such route ' + p + '"]}' };
   if (API[key] === 'ERR400') return { getResponseCode: () => 400, getContentText: () => '{"errors":["bad type"]}' };
   if (!opts.headers || opts.headers.Authorization !== 'Bearer tok-123') return { getResponseCode: () => 403, getContentText: () => '{"errors":["Authorization failed"]}' };
+  // since December 2026 Sweep&Go refuses this report for more than 31 days at once, and each window holds only its own visits
+  const jr = url.match(/completed_jobs_report\?date_from=(\d{4}-\d\d-\d\d)&date_to=(\d{4}-\d\d-\d\d)/);
+  if (jr){
+    if ((new Date(jr[2]) - new Date(jr[1])) / 864e5 + 1 > 31) return { getResponseCode: () => 422, getContentText: () => '{"message":"The date range cannot exceed 31 days, including both dates."}' };
+    return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ job_list: API[key].job_list.filter(j => j.date >= jr[1] && j.date <= jr[2]) }) };
+  }
   return { getResponseCode: () => 200, getContentText: () => JSON.stringify(API[key]) };
 }
 
@@ -252,6 +258,8 @@ function build(leadRows){
   ok('on the next sync Pete\'s $15 record is read against his $65 monthly invoice: $15 x 4.33 is $65, so the price is $65/mo', pete2 && pete2[HEADERS.indexOf('price')] === '$65/mo', pete2 && pete2[HEADERS.indexOf('price')]);
   ok('Dana\'s price, which matches her invoice, stays', sheets.leads.rows.filter(r => r[0] === 'p6363750001').pop()[HEADERS.indexOf('price')] === '$151/mo (includes $60 deodorize)');
   const jobs = F.sgJobs_();
+  { const win = calls.filter(u => /completed_jobs_report/.test(u)).map(u => u.match(/date_from=([\d-]+)&date_to=([\d-]+)/)).filter(Boolean).map(m => [m[1], m[2], (new Date(m[2]) - new Date(m[1])) / 864e5 + 1]);
+    ok('the 45 days of visits are asked for in windows of 31 days or fewer, end to end with no gap (Sweep&Go refuses more than 31 at once)', win.length >= 2 && win.every(w => w[2] <= 31) && win[0][0] === d(45) && win[win.length - 1][1] === d(0) && win.every((w, i) => !i || new Date(w[0]) - new Date(win[i - 1][1]) === 864e5), JSON.stringify(win)); }
   ok('the jobs fold reads the visits: one done in 12 minutes for 2 dogs, one skipped for the gate', jobs.visits === 1 && jobs.skipped === 1 && jobs.byDogs['2'].median === 12 && jobs.skipReasons['Gate locked'] === 1, JSON.stringify(jobs));
   ok('and the last visits at each house, newest first, with minutes, who, and a skip reason', jobs.recent['Dana Deo'] && jobs.recent['Dana Deo'][0].min === 12 && jobs.recent['Dana Deo'][0].who === 'Jesse' && jobs.recent['Kelly .'][0].skip === 'Gate locked', JSON.stringify(jobs.recent));
   ok('who was skipped, and dollars an hour by plan, dogs and weekday', jobs.skippedBy['Kelly .'] === 1 && jobs.rate.byPlan.weekly.n === 1 && jobs.rate.byPlan.weekly.perHour === 175 && jobs.rate.byDogs['2'].perHour === 175 && Object.keys(jobs.rate.byWeekday).length === 1, JSON.stringify(jobs.rate));
