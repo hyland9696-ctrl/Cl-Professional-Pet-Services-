@@ -1,7 +1,7 @@
 /* ============================================================
    CLPPS PRICING — single source of truth.
    Loaded by the public quote wizard (index.html) and the staff
-   phone-quote page (hq-8k3v51/quote/). Change numbers HERE only.
+   office phone-quote page. Change numbers HERE only.
 
    Recurring:   weekly = base[dogs] × ZIP multiplier
                 every other week = base[dogs] × ZIP multiplier × 0.82

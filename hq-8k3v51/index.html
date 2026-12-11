@@ -614,7 +614,7 @@
 <div class="toast" id="toast"></div>
 <div id="newBuild" style="display:none;position:fixed;left:0;right:0;top:0;z-index:90;background:#B3261E;color:#fff;padding:10px 14px;font-size:14px;font-weight:700;text-align:center;box-shadow:0 2px 10px rgba(0,0,0,.3);">The tracker has been updated. <button onclick="location.reload()" style="margin-left:8px;background:#fff;color:#B3261E;border:none;border-radius:20px;padding:7px 14px;font-size:13.5px;font-weight:800;font-family:inherit;cursor:pointer;">Tap to load the new version</button></div>
 
-<script src="/pricing.js?v=b9961242"></script>
+<script src="/pricing.js?v=2546a7d2"></script>
 <script src="/contact-check.js?v=b4a5b7a1"></script>
 <script>
 var CRM_ENDPOINT = "https://script.google.com/macros/s/AKfycbzyQ1guq2GPodjaO0fM-qeO5tez3irnCqYPZpUKnc5Ine3x4DhVhZz5WNcDmZgJzdEsKg/exec";
@@ -748,8 +748,16 @@ function needKey(msg){
   var err = document.getElementById('gate-err'); if (err){ err.textContent = msg || ''; err.style.display = msg ? 'block' : 'none'; }
   var inp = document.getElementById('gate-pw'); if (inp){ inp.value = ''; setTimeout(function(){ try { inp.focus(); } catch (e) {} }, 50); }
 }
+/* Everything this phone holds about customers, and the keys. Screen
+   preferences (which panels are open, short or full cards) stay. */
+var PRIVATE_STORE = ['clpps_key', 'clpps_leads', 'clpps_stats', 'clpps_billing', 'clpps_jobs', 'clpps_geo', 'clpps_openai_key', 'clpps_openai_model', 'clpps_gpt_key', 'clpps_gpt_model'];
+function wipePrivate(){
+  try { PRIVATE_STORE.forEach(function(k){ localStorage.removeItem(k); }); Object.keys(localStorage).forEach(function(k){ if (/^clpps_(openai|gpt|seen|ask|carry)/.test(k)) localStorage.removeItem(k); }); } catch (e) {}
+  leads = []; views = []; qviews = []; waitlist = []; outarea = []; auths = {}; billing = null; jobsData = null;
+  try { document.getElementById('list').innerHTML = ''; ['empPanel', 'owner-body', 'numbers', 'alerts', 'stats'].forEach(function(id){ var e = document.getElementById(id); if (e && id !== 'numbers') e.innerHTML = ''; }); } catch (e) {}
+}
 function badKey(){
-  KEY = ''; try { localStorage.removeItem('clpps_key'); } catch (e) {}
+  KEY = ''; wipePrivate();   // a password the script no longer accepts: this phone keeps nothing
   needKey('That password did not work. It is set in the Google script under TRACKER_KEY; ask Corey.');
 }
 var gateBusy = false;
@@ -786,8 +794,7 @@ function unlock(){
 function lockTracker(){
   if (!confirm('Lock the tracker on this phone? The password and the saved customer list are cleared; the password unlocks it again.')) return;
   KEY = '';
-  try { ['clpps_key', 'clpps_leads', 'clpps_stats', 'clpps_billing', 'clpps_jobs', 'clpps_geo'].forEach(function(k){ localStorage.removeItem(k); }); } catch (e) {}
-  leads = []; render();
+  wipePrivate(); try { render(); } catch (e) {}
   needKey('');
 }
 var lastRows = null, lastFullAt = 0, deltaLoads = 0;   // the last full list, when it came, and how many quiet refreshes have merged into it
@@ -830,7 +837,7 @@ function numbersOpen(){
    that was already live looked as if it had not worked. BUILD is stamped
    into this file and into version.json by tools/stamp-assets.py; when the
    two differ, a bar across the top offers the reload. */
-var BUILD = '3e770947';
+var BUILD = '98aeaee7';
 function checkBuild(){
   try {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; })
@@ -842,7 +849,7 @@ try { document.addEventListener('visibilitychange', function(){ if (!document.hi
 function loadLeads(showToast, cb, isRetry, daysWanted){
   checkBuild();
   var days = daysWanted || (numbersOpen() ? TRAFFIC_DAYS_FULL : TRAFFIC_DAYS);
-  if (!isRetry){
+  if (!isRetry && KEY){   // nothing is drawn from the saved copy on a phone with no password
     loadLocal();
     render();
     renderTraffic();
@@ -2040,6 +2047,14 @@ function dogsLabel(n){
    time for the same text, so it is kept; callers get their own copy, because
    most of them change it and write it back. */
 var fuCache = new Map();
+/* A reason tag ([DR:price], [CXR:moved]) is one short lowercase word. Anyone
+   can post a lead with any text in a marker, and these two were written
+   into a button's onclick, where esc() does not help: the browser turns
+   &#39; back into a quote before the script runs. So the tag is a plain
+   word or it is nothing, and jq() is for the rare value that must sit
+   inside a handler's quotes. */
+function tagWord(x){ x = String(x == null ? '' : x); return /^[a-z]{1,16}$/.test(x) ? x : ''; }
+function jq(x){ return esc(String(x == null ? '' : x).replace(/[^A-Za-z0-9 _.,@-]/g, '')); }
 function fuParse(crmnotes){
   var s = String(crmnotes || ''), c = fuCache.get(s);
   if (!c){ c = fuParseRaw(s); if (fuCache.size > 8000) fuCache.clear(); fuCache.set(s, c); }
@@ -2077,8 +2092,8 @@ function fuParseRaw(crmnotes){
     else if (hit[1] === 'WB') m.wb = hit[2];
     else if (hit[1] === 'MR') m.mr = hit[2];
     else if (hit[1] === 'CX') m.cx = hit[2];
-    else if (hit[1] === 'CXR') m.cxr = hit[2];
-    else if (hit[1] === 'DR') m.dr = hit[2];
+    else if (hit[1] === 'CXR') m.cxr = tagWord(hit[2]);
+    else if (hit[1] === 'DR') m.dr = tagWord(hit[2]);
     else if (hit[1] === 'RB') m.rb = hit[2];
     else if (hit[1] === 'RW') m.rw = hit[2];
     else if (hit[1] === 'TM') m.tm = hit[2];
@@ -6205,7 +6220,7 @@ function winbackCardRow(l, extraBtn){
     '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">' +
     (call && d ? '<a href="tel:+' + esc(d) + '" style="' + btn + 'background:#188663;color:#fff;">&#128222; Call</a>' : '') +
     (d ? '<a class="wb-text" href="sms:' + esc(d) + '?&body=' + encodeURIComponent(wbText(l, kind, sub)).replace(/'/g, '%27') + '" onclick="wbTexted(\'' + esc(l.id) + '\')" style="' + btn + (call ? 'background:#fff;color:#0F6E56;border:1.5px solid #0F6E56;' : 'background:#188663;color:#fff;') + '">&#128172; Text the offer</a>' : '<span style="font-size:11.5px;color:#9aa5a0;align-self:center;">no phone on file</span>') +
-    (call ? '' : (blastEmailOk(l.email) && !fu.noem ? '<button class="wb-email" onclick="outreach(\'' + esc(l.id) + '\',\'' + kind + '\',\'' + esc(sub) + '\')" style="' + btn + 'background:#fff;color:#0F6E56;border:1.5px solid #0F6E56;">&#9993;&#65039; Email the offer</button>' : '<span style="font-size:11.5px;color:#9aa5a0;align-self:center;">' + (fu.noem ? 'asked for no emails' : 'no email on file') + '</span>')) +
+    (call ? '' : (blastEmailOk(l.email) && !fu.noem ? '<button class="wb-email" onclick="outreach(\'' + jq(l.id) + '\',\'' + jq(kind) + '\',\'' + jq(sub) + '\')" style="' + btn + 'background:#fff;color:#0F6E56;border:1.5px solid #0F6E56;">&#9993;&#65039; Email the offer</button>' : '<span style="font-size:11.5px;color:#9aa5a0;align-self:center;">' + (fu.noem ? 'asked for no emails' : 'no email on file') + '</span>')) +
     (extraBtn || '') +
     '</div>' +
     '<details class="wb-more"><summary>What the message says</summary><div class="wb-told" style="color:' + (o ? '#555' : '#b45309') + ';">' + told + '</div>' + dayWhy +
@@ -6298,7 +6313,7 @@ function showOutreach(l, d, kind, sub){
     '<div style="font-size:12px;color:#555;margin-bottom:8px;">To ' + esc(d.to || '') + ' from the office address. Change anything you like; Jesse’s signature and the unsubscribe line go on underneath.</div>' +
     '<input id="ou-subject" value="' + esc(d.subject || '') + '" style="width:100%;padding:8px 10px;border:1px solid #ddd;border-radius:8px;font-size:13px;font-family:inherit;margin-bottom:6px;box-sizing:border-box;">' +
     '<textarea id="ou-body" rows="12" style="width:100%;padding:10px 12px;border:1px solid #E4EBE7;border-radius:10px;font-size:13px;line-height:1.5;font-family:inherit;box-sizing:border-box;background:#F7F9F8;">' + esc(body) + '</textarea>' +
-    '<div style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap;"><button class="copybtn" id="ou-send" onclick="sendOutreach(\'' + esc(l.id) + '\',\'' + kind + '\',\'' + esc(sub) + '\')" style="background:#0F6E56;color:#fff;border-color:#0F6E56;">Send it</button><button class="copybtn" onclick="closeStatement()">Not now</button></div></div>';
+    '<div style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap;"><button class="copybtn" id="ou-send" onclick="sendOutreach(\'' + jq(l.id) + '\',\'' + jq(kind) + '\',\'' + jq(sub) + '\')" style="background:#0F6E56;color:#fff;border-color:#0F6E56;">Send it</button><button class="copybtn" onclick="closeStatement()">Not now</button></div></div>';
   box.style.display = 'flex';
 }
 function sendOutreach(id, kind, sub){
@@ -9315,7 +9330,7 @@ function renderDetail(){
     '<div style="font-weight:800;font-size:13px;margin:14px 0 4px;">&#128197; Day by day, last 14 days</div>' +
     (dayRows || '<div style="font-size:12px;color:#707070;">No activity recorded yet.</div>');
 }
-if (KEY) loadLeads(false); else { loadLocal(); render(); needKey(''); }
+if (KEY) loadLeads(false); else { try { render(); } catch (e) {} needKey(''); }
 // Keep the page live: quietly re-check the database every 60 seconds, and again
 // the moment the tab comes back into view, so an acceptance shows up on its own.
 setInterval(function(){ loadLeads(false, null, true); }, 60000);

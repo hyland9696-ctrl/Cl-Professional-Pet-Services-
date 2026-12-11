@@ -159,6 +159,44 @@ ok('the site still has no file that would turn Jekyll off', !fs.existsSync(path.
     await ctx.close();
   }
 
+  /* ---- security review, December 2026 ---- */
+  {
+    // 1. a reason tag posted by a stranger used to close the quote inside a button's onclick and run as script
+    const ctx = await b.newContext({ viewport:{ width:430, height:1400 } });
+    const p = await ctx.newPage();
+    const errs = []; p.on('pageerror', e => errs.push(e.message));
+    const now = new Date().toISOString();
+    const rows = [
+      { id:'p6365550100', type:'DECLINED', name:'Dr Evil', phone:'6365550100', email:'a@gmail.com', zip:'63376', dogs:'1', service:'weekly', price:'$85/mo', status:'new', crmnotes:"[QA:d] [DR:x');window.__pwn=localStorage.clpps_key;//] ", created: now },
+      { id:'p6365550101', type:'ACTIVATE', name:'Cx Evil', phone:'6365550101', email:'b@gmail.com', zip:'63376', dogs:'1', service:'weekly', price:'$85/mo', status:'cancelled', crmnotes:"[CD:2026-01-01] [CX:2026-06-01] [CXR:price');window.__pwn=2;//] ", created: now },
+    ];
+    stubNetwork(p, {});
+    await p.route('**/script.google.com/**', r => r.fulfill({ contentType:'application/json', body: JSON.stringify({ ok:true, leads: rows }) }));
+    await p.goto(ORIGIN + '/hq-8k3v51/'); await p.waitForTimeout(1200);
+    const handlers = await p.$$eval('#list [onclick]', els => els.map(e => e.getAttribute('onclick')).join('\n'));
+    ok('a hostile reason tag never reaches a button\'s onclick', !/__pwn/.test(handlers) && (await p.$$('#list .wb-email')).length >= 1, handlers.slice(0, 200));
+    for (const bt of await p.$$('#list .wb-email')) { await bt.click().catch(() => {}); await p.waitForTimeout(300); const cl = await p.$('#ou-cancel, #outreach button:has-text("Cancel")'); if (cl) await cl.click().catch(() => {}); }
+    ok('and tapping Email the offer on those cards runs nothing of theirs', (await p.evaluate(() => window.__pwn)) === undefined && !errs.some(e => /SyntaxError|Unexpected/.test(e)), errs.join(' | '));
+    await ctx.close();
+  }
+  {
+    // 3 and 4. a password the script stops accepting takes the saved customers and the OpenAI key with it
+    const ctx = await b.newContext({ viewport:{ width:430, height:900 } });
+    const p = await ctx.newPage();
+    await p.addInitScript(() => { try { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); sessionStorage.setItem('gate-test', '1'); localStorage.setItem('clpps_key', 'revoked-one');
+      localStorage.setItem('clpps_leads', JSON.stringify([{ id:'c1', type:'ENQUIRY', name:'Cached Cathy', phone:'6363754399', zip:'63376', status:'new', crmnotes:'', created: new Date().toISOString() }]));
+      localStorage.setItem('clpps_openai_key', 'sk-test-not-real'); localStorage.setItem('clpps_billing', '{"at":1,"data":{}}'); } } catch (e) {} });
+    stubNetwork(p, {});
+    await p.route('**/script.google.com/**', r => r.fulfill({ contentType:'application/json', body: '{"ok":false,"error":"bad pin"}' }));
+    await p.goto(ORIGIN + '/hq-8k3v51/'); await p.waitForTimeout(1500);
+    const left = await p.evaluate(() => ['clpps_key', 'clpps_leads', 'clpps_openai_key', 'clpps_billing'].filter(k => localStorage.getItem(k) !== null));
+    ok('once the script refuses the password, the phone keeps no password, no customer list, no billing and no OpenAI key', left.length === 0, left.join(','));
+    ok('and no customer is left in the page behind the gate', await p.isVisible('#gate') && !/Cached Cathy/.test(await p.evaluate(() => document.body.innerHTML)));
+    await p.reload(); await p.waitForTimeout(1000);
+    ok('a phone with no password draws nothing from a saved copy', await p.isVisible('#gate') && !/Cached Cathy/.test(await p.evaluate(() => document.body.innerHTML)));
+    await ctx.close();
+  }
+
   await b.close();
   done();
 })();

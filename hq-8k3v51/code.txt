@@ -83,6 +83,28 @@ function setupTrackerKey() {
    (the public quote form uses it), so it is kept small and slow instead. */
 var MAX_POST_BYTES = 20000, MAX_LEADS_PER_MINUTE = 200;
 function clip_(v, n) { v = v == null ? '' : String(v); return v.length > n ? v.slice(0, n) : v; }
+/* The markers a public page may write: where they came from, their answer,
+   the waived fee a deal carries, why a price was not shown, a referral. */
+var PUBLIC_MARKERS = { SID:1, SRC:1, QA:1, IC:1, MR:1, RF:1, CAMP:1, AD:1, HH:1, TM:1 };
+function publicNotes_(notes) {
+  var s = String(notes == null ? '' : notes), out = '', hit, re = /^\[([A-Z0-9]{1,6}):([^\]]*)\]\s*/;
+  while ((hit = s.match(re))) { if (PUBLIC_MARKERS[hit[1]]) out += '[' + hit[1] + ':' + hit[2].slice(0, 80) + '] '; s = s.slice(hit[0].length); }
+  // free text after the markers stays, but cannot smuggle a marker in further along
+  return out + s.replace(/\[([A-Z0-9]{1,6}):/g, '($1:');
+}
+/* A price as the site writes it ("$85/mo, weekly service, 1 dog") has no
+   need of a link, an address or a second line. */
+function plainPrice_(p) {
+  return String(p == null ? '' : p).replace(/[\r\n]+/g, ' ').replace(/https?:\/\/\S*/gi, '').replace(/\bwww\.\S*/gi, '').replace(/\S+\.(com|net|org|io|co|ru|cn|info|biz|xyz|top|link|app|site|shop)\b\S*/gi, '').replace(/[<>@]/g, '').slice(0, 160);
+}
+/* Automatic sign-up in Sweep&Go runs on a stranger's click, so it is capped:
+   more than a handful in a day is not a good day, it is somebody's script. */
+var AUTO_CREATE_PER_DAY = 6;
+function autoCreateOk_() {
+  try { var c = CacheService.getScriptCache(), k = 'ac_' + new Date().toISOString().slice(0, 10), n = parseInt(c.get(k) || '0', 10) + 1; c.put(k, String(n), 26 * 3600);
+    if (n === AUTO_CREATE_PER_DAY + 1) { try { var tp = pushTopic_(); if (tp) UrlFetchApp.fetch('https://ntfy.sh/' + encodeURIComponent(tp), { method: 'post', contentType: 'text/plain; charset=utf-8', payload: 'More than ' + AUTO_CREATE_PER_DAY + ' automatic Sweep&Go sign-ups today. The rest wait for you on the tracker.', headers: { Title: 'Automatic sign-up paused for today' }, muteHttpExceptions: true }); } catch (e2) {} }
+    return n <= AUTO_CREATE_PER_DAY; } catch (e) { return false; }
+}
 function floodGate_() {
   try {
     var cache = CacheService.getScriptCache(), k = 'rl_' + Math.floor(Date.now() / 60000);
@@ -650,10 +672,16 @@ function doPost(e) {
   }
   if (body.action === 'jobs') {
     var me = can_(body.key, 'jobs'); if (!me) return json_({ok:false, error:'bad pin'});
-    return json_(sgJobs_());
+    var jb = sgJobs_();
+    if (me.role === 'tech') {   // visits, minutes and skips, yes; what a customer pays and what a route earns, no
+      delete jb.rate; delete jb.byTech;
+      Object.keys(jb.byClient || {}).forEach(function(k) { delete jb.byClient[k].price; });
+      Object.keys(jb.byDate || {}).forEach(function(k) { delete jb.byDate[k].price; });
+    }
+    return json_(jb);
   }
   if (body.action === 'pricemove') {
-    var me = can_(body.key, 'pricemove'); if (!me) return json_({ok:false, error:'bad pin'}); if (!body.preview) audit_(me, 'pricemove', body.id || '', body.kind ? body.kind + (body.sub ? '-' + body.sub : '') : '');
+    var me = can_(body.key, 'pricemove'); if (!me) return json_({ok:false, error:'bad pin'}); audit_(me, 'pricemove', body.id || '', body.kind ? body.kind + (body.sub ? '-' + body.sub : '') : '');
     return json_(priceMove_(body));
   }
   if (body.action === 'billingcsv') {
@@ -702,11 +730,11 @@ function doPost(e) {
     return json_(refInvite_(body));
   }
   if (body.action === 'sgcreate') {
-    var me = can_(body.key, 'sgcreate'); if (!me) return json_({ok:false, error:'bad pin'}); if (!body.preview) audit_(me, 'sgcreate', body.id || '', body.kind ? body.kind + (body.sub ? '-' + body.sub : '') : '');
+    var me = can_(body.key, 'sgcreate'); if (!me) return json_({ok:false, error:'bad pin'}); audit_(me, 'sgcreate', body.id || '', body.kind ? body.kind + (body.sub ? '-' + body.sub : '') : '');
     try { return json_(sgCreate_(String(body.id || ''), !!body.force)); } catch (e3) { return json_({ok:false, reason:'error', error:String(e3 && e3.message || e3).slice(0, 200)}); }
   }
   if (body.action === 'sgsync') {
-    var me = can_(body.key, 'sgsync'); if (!me) return json_({ok:false, error:'bad pin'}); if (!body.preview) audit_(me, 'sgsync', body.id || '', body.kind ? body.kind + (body.sub ? '-' + body.sub : '') : '');
+    var me = can_(body.key, 'sgsync'); if (!me) return json_({ok:false, error:'bad pin'}); audit_(me, 'sgsync', body.id || '', body.kind ? body.kind + (body.sub ? '-' + body.sub : '') : '');
     try { return json_(sgSync()); } catch (e2) { return json_({ok:false, error:String(e2 && e2.message || e2).slice(0, 200)}); }
   }
 
@@ -726,18 +754,32 @@ function doPost(e) {
     if (!trusted) {
       if (t0 === 'CONFIG' || t0 === 'SPEND') return json_({ok:false, error:'bad pin'});
       delete l.status;
-      var when0 = new Date(l.created || '');
-      if (isNaN(when0.getTime()) || when0.getTime() > Date.now() + 600000) l.created = new Date().toISOString();
+      // the time is the script's own: "newest row wins" compares these as text, and a made-up date sorted above every real one
+      l.created = new Date().toISOString();
+      // only the markers the public pages write; an office marker (prepaid, no emails, a day, a test flag) is not a stranger's to set
+      l.crmnotes = publicNotes_(l.crmnotes);
+      // the price goes into emails we send: a dollar figure and plain words, never a link
+      l.price = plainPrice_(l.price);
     }
     if (l.id != null && !/^[A-Za-z0-9_-]{1,64}$/.test(String(l.id))) return json_({ok:false, error:'bad id'});
     // The site keys a lead on the phone number, so one person is one card.
     // But a closed customer asking again months later, or somebody new on
     // the same number, is a new lead, not a rewrite of the old one.
-    if (!trusted && /^p\d{10}$/.test(String(l.id || ''))) {
-      var prior = latestRow_(sh, l.id);
-      if (prior && (prior.status === 'closed' || prior.status === 'cancelled' ||
+    if (!trusted && l.id != null) {
+      var prior = latestRow_(sh, l.id), phoneId = /^p\d{10}$/.test(String(l.id));
+      if (prior && phoneId && (prior.status === 'closed' || prior.status === 'cancelled' ||
                     Date.now() - new Date(prior.created).getTime() > 180 * 86400000)) {
         l.id = l.id + '-' + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyyMM');
+        prior = latestRow_(sh, l.id);
+        // this month's new card became a customer too: it is not a stranger's to rewrite either
+        if (prior && (prior.status === 'closed' || prior.status === 'cancelled')) l.id = l.id + '-' + Utilities.getUuid().replace(/-/g, '').slice(0, 6);
+      } else if (prior && !phoneId) {
+        // Any other id that already exists (a Sweep&Go customer, an earlier
+        // month's card, a setting) belongs to the office. An unsigned post
+        // used to become that card's newest row: a stranger could replace a
+        // customer's email and have their statements sent to it. It gets a
+        // card of its own instead.
+        l.id = String(l.id).slice(0, 50) + '-' + Utilities.getUuid().replace(/-/g, '').slice(0, 8);
       }
     }
     // nothing longer than a sheet cell needs to be; a 10,000-character "name"
@@ -749,6 +791,8 @@ function doPost(e) {
     // old one, and the same thing again inside a day is not news.
     var prev = latestRow_(sh, l.id);
     if (prev) {
+      // a team phone marks its own test leads; a stranger's post cannot put that mark on a real card and hide it
+      if (!trusted && !/\[TM:/.test(String(prev.crmnotes || ''))) l.crmnotes = String(l.crmnotes || '').replace(/\[TM:[^\]]*\]\s*/g, '');
       l.crmnotes = mergeNotes_(l.crmnotes, prev.crmnotes);
       if ((!l.status || l.status === 'new') &&
           (prev.status === 'called' || prev.status === 'closed' || prev.status === 'cancelled')) l.status = prev.status;
@@ -756,7 +800,7 @@ function doPost(e) {
           Date.now() - new Date(prev.created).getTime() < 86400000) l.silent = 1;
     }
     sh.appendRow(HEADERS.map(function(h){
-      if (h === 'status') return (h === 'status' && l.status) ? String(l.status) : 'new';
+      if (h === 'status') return /^(new|called|closed|lost|cancelled|config)$/.test(String(l.status || '')) ? String(l.status) : 'new';
       if (h === 'crmnotes') return safeCell_(l.crmnotes != null ? l.crmnotes : '');
       if (h === 'updated') return new Date().toISOString();
       // a row with no timestamp could never be the newest of its kind
@@ -769,7 +813,7 @@ function doPost(e) {
     if (String(l.type) === 'CONFIG') { try { CacheService.getScriptCache().remove('public_stats'); } catch (e) {} }
     // an acceptance, and the office has switched on automatic sign-up:
     // put them in Sweep&Go now, if Sweep&Go's own price agrees with the quote
-    if ((t0 === 'ACTIVATE' || t0 === 'AUTH') && cfg_('sg_auto_create') === 'on') {
+    if ((t0 === 'ACTIVATE' || t0 === 'AUTH') && cfg_('sg_auto_create') === 'on' && autoCreateOk_()) {
       try { sgCreate_(t0 === 'AUTH' ? String(l.zip || '') : String(l.id || ''), false); } catch (e4) {}
     }
     return json_(giftMail ? {ok:true, confirmed:true} : {ok:true});
@@ -781,7 +825,7 @@ function doPost(e) {
     return json_({ ok:true, office: !!c, from: c ? c.from : '', remaining: c ? MS_DAILY_LIMIT : 0 });
   }
   if (body.action === 'blast') {
-    var me = can_(body.key, 'blast'); if (!me) return json_({ok:false, error:'bad pin'}); if (!body.preview) audit_(me, 'blast', body.id || '', body.kind ? body.kind + (body.sub ? '-' + body.sub : '') : '');
+    var me = can_(body.key, 'blast'); if (!me) return json_({ok:false, error:'bad pin'}); audit_(me, 'blast', body.id || '', body.kind ? body.kind + (body.sub ? '-' + body.sub : '') : '');
     return json_(blast_(body));
   }
   if (body.action === 'update') {
@@ -800,7 +844,7 @@ function doPost(e) {
     var hit = 0;
     for (var i = 1; i < data.length; i++) {
       if (String(data[i][idCol]) === String(body.id)) {
-        if (body.status != null) sh2.getRange(i+1, HEADERS.indexOf('status')+1).setValue(body.status);
+        if (body.status != null && /^(new|called|closed|lost|cancelled)$/.test(String(body.status))) sh2.getRange(i+1, HEADERS.indexOf('status')+1).setValue(String(body.status));
         if (body.notes  != null) sh2.getRange(i+1, HEADERS.indexOf('crmnotes')+1).setValue(safeCell_(body.notes));
         sh2.getRange(i+1, HEADERS.indexOf('updated')+1).setValue(new Date().toISOString());
         hit++;
@@ -1637,7 +1681,7 @@ function sgHook_(word, e) {
   try {
     var ss = sheet_().getParent(), sh = ss.getSheetByName('hooks');
     if (!sh) { sh = ss.insertSheet('hooks'); sh.appendRow(['received', 'event', 'payload']); }
-    sh.appendRow([new Date().toISOString(), ev.slice(0, 80), safeCell_(raw.slice(0, 4000))]);
+    sh.appendRow([new Date().toISOString(), safeCell_(ev.slice(0, 80)), safeCell_(raw.slice(0, 4000))]);
     if (sh.getLastRow() > 500) sh.deleteRows(2, sh.getLastRow() - 500);
   } catch (e2) {}
   // somebody signed up straight in Sweep&Go: the phones hear within minutes
@@ -1759,7 +1803,8 @@ var FU_STEPS = [
     body: 'Hi {first},\n\nOne last note so I am not filling your inbox. Your price of {price} for {plan} stays locked for six months, so there is no rush.\n\nIf the timing is off, no problem at all. If you would like us to take the yard off your plate, reply here or text (636) 375-4342 and I will get you on the schedule this week.' }
 ];
 var FU_FOOTER = '\n\n\u2014 Jesse\nCL Professional Pet Services LLC \u00b7 St. Peters, MO \u00b7 (636) 375-4342 \u00b7 clpropetservices.com\nReply STOP and we\u2019ll leave you off future emails.';
-function fuFill_(t, r) { return String(t).split('{first}').join(r.first).split('{price}').join(r.price).split('{plan}').join(r.plan); }
+function fuFill_(t, r) { return String(t).split('{first}').join(mailWord_(r.first, 'there')).split('{price}').join(plainPrice_(r.price) || 'your quoted price').split('{plan}').join(mailWord_(r.plan, 'your plan')); }
+function mailWord_(v, dflt) { var x = String(v == null ? '' : v).replace(/[\r\n]+/g, ' ').replace(/https?:\/\/\S*/gi, '').replace(/[<>@\/\\]/g, '').replace(/\S+\.[a-z]{2,6}\b\S*/gi, '').trim().slice(0, 40); return x || dflt; }
 /* Which quotes are due which step, today. Pure, so it can be tested. */
 function followupsDue_(rows, now) {
   now = now || new Date();
@@ -2823,7 +2868,7 @@ function auditSheet_() {
   return sh;
 }
 function audit_(me, action, id, detail) {
-  try { auditSheet_().appendRow([new Date().toISOString(), me ? me.name : '?', me ? me.role : '?', String(action || ''), safeCell_(String(id || '')), safeCell_(String(detail || '').slice(0, 300))]); } catch (e) {}
+  try { auditSheet_().appendRow([new Date().toISOString(), safeCell_(me ? me.name : '?'), safeCell_(me ? me.role : '?'), safeCell_(String(action || '')), safeCell_(String(id || '')), safeCell_(String(detail || '').slice(0, 300))]); } catch (e) {}
   if (me && me.id && me.id !== 'owner') { try { var u = usersAll_(); if (u[me.id]) { u[me.id].last = new Date().toISOString(); usersSave_(u); } } catch (e2) {} }
 }
 function activity_(body) {
@@ -3108,9 +3153,9 @@ function blastImages_(list) {
   return out;
 }
 function fillBlast_(text, r) {
-  var first = String(r.first || '').trim() || 'there';
-  var price = String(r.price || '').trim() || 'your quoted price';
-  var plan = String(r.plan || '').trim() || 'your plan';
+  var first = mailWord_(r.first, 'there');
+  var price = plainPrice_(r.price).trim() || 'your quoted price';
+  var plan = mailWord_(r.plan, 'your plan');
   return String(text || '').split('{first}').join(first).split('{price}').join(price).split('{plan}').join(plan);
 }
 function blast_(body) {
