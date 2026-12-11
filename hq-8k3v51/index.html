@@ -346,6 +346,7 @@
         </select>
         <select id="m-ic" style="padding:9px;border:1px solid #ddd;border-radius:8px;font-size:13px;background:#fff;grid-column:1 / -1;">
           <option value="">$40 initial clean on first invoice (standard)</option>
+          <option value="75">$75 initial clean on first invoice (lots of dogs / heavy yard)</option>
           <option value="w">Initial clean fee WAIVED</option>
         </select>
         <input id="m-addr" placeholder="Address" style="grid-column:1 / -1;padding:9px;border:1px solid #ddd;border-radius:8px;font-size:13px;">
@@ -837,7 +838,7 @@ function numbersOpen(){
    that was already live looked as if it had not worked. BUILD is stamped
    into this file and into version.json by tools/stamp-assets.py; when the
    two differ, a bar across the top offers the reload. */
-var BUILD = '98aeaee7';
+var BUILD = '444249df';
 function checkBuild(){
   try {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; })
@@ -2053,6 +2054,11 @@ var fuCache = new Map();
    &#39; back into a quote before the script runs. So the tag is a plain
    word or it is nothing, and jq() is for the rare value that must sit
    inside a handler's quotes. */
+/* The initial clean on a card: waived, the standard fee, or a figure the
+   office set for a heavy yard. Jesse: "I need this initial fee to have a $75
+   option... they have lots of dogs so we have to charge more." */
+function icVal(v){ v = String(v == null ? '' : v); return v === 'w' ? 'w' : (/^\d{1,3}$/.test(v) && +v > 0 ? String(+v) : ''); }
+function icFee(fu){ var v = icVal(fu && fu.ic); return v === 'w' ? 0 : (v ? +v : CLPPS_PRICING.initialClean); }
 function tagWord(x){ x = String(x == null ? '' : x); return /^[a-z]{1,16}$/.test(x) ? x : ''; }
 function jq(x){ return esc(String(x == null ? '' : x).replace(/[^A-Za-z0-9 _.,@-]/g, '')); }
 function fuParse(crmnotes){
@@ -2084,7 +2090,7 @@ function fuParseRaw(crmnotes){
     else if (hit[1] === 'CD') m.cd = hit[2];
     else if (hit[1] === 'SD') m.sd = hit[2];
     else if (hit[1] === 'QS') m.qs = hit[2];
-    else if (hit[1] === 'IC') m.ic = hit[2];
+    else if (hit[1] === 'IC') m.ic = icVal(hit[2]);
     else if (hit[1] === 'SRC') m.src = hit[2];
     else if (hit[1] === 'SID') m.sid = hit[2];
     else if (hit[1] === 'RV') m.rv = hit[2];
@@ -2377,7 +2383,7 @@ function editLead(id){
   document.getElementById('m-addr').value = l.address || '';
   var dogsSel = document.getElementById('m-dogs');
   dogsSel.value = ['1','2','3','4','5','6+'].indexOf(String(l.dogs)) >= 0 ? String(l.dogs) : '';
-  document.getElementById('m-ic').value = fuParse(l.crmnotes).ic === 'w' ? 'w' : '';
+  (function(){ var sel = document.getElementById('m-ic'), v = fuParse(l.crmnotes).ic || ''; if (v && !sel.querySelector('option[value="' + v + '"]')){ var o = document.createElement('option'); o.value = v; o.textContent = '$' + v + ' initial clean on first invoice'; sel.appendChild(o); } sel.value = v; })();
   document.getElementById('m-ref').value = referrerOf(fuParse(l.crmnotes)) || '';
   var srcSel = document.getElementById('m-src'), srcVal = fuParse(l.crmnotes).src;
   srcSel.value = srcVal;
@@ -2443,7 +2449,7 @@ function addManual(){
     address: document.getElementById('m-addr').value.trim(),
     zip: document.getElementById('m-zip').value.trim(),
     deodorize: deoText(document.getElementById('m-deo').value),
-    status: 'new', crmnotes: (document.getElementById('m-ic').value === 'w' ? '[IC:w] ' : '') +
+    status: 'new', crmnotes: (icVal(document.getElementById('m-ic').value) ? '[IC:' + icVal(document.getElementById('m-ic').value) + '] ' : '') +
       (document.getElementById('m-src').value ? '[SRC:' + document.getElementById('m-src').value + '] ' : '') +
       (document.getElementById('m-ref').value.trim() ? '[RB:' + document.getElementById('m-ref').value.trim().replace(/[\[\]]/g, '') + '] ' : '')
   };
@@ -2452,7 +2458,7 @@ function addManual(){
     lead.type = editing.type || 'SAVED';
     lead.status = editing.status || 'new';
     var em2 = fuParse(editing.crmnotes || '');
-    em2.ic = document.getElementById('m-ic').value === 'w' ? 'w' : '';
+    em2.ic = icVal(document.getElementById('m-ic').value);
     if (document.getElementById('m-src').value) em2.src = document.getElementById('m-src').value;  // blank keeps the existing source
     if (document.getElementById('m-ref').value.trim()) em2.rb = document.getElementById('m-ref').value.trim().replace(/[\[\]]/g, '');
     lead.crmnotes = fuCompose(em2);
@@ -2953,7 +2959,7 @@ function askAnswer(qRaw){
     live.forEach(function(l){
       if ((l.status || 'new') !== 'closed') return;
       var pp = parsePrice(l); if (!pp) return;
-      if (pp.isMo){ mrrAll += pp.amt; if (fuParse(l.crmnotes).ic !== 'w') feesAll += CLPPS_PRICING.initialClean; } else onceAll += pp.amt;
+      if (pp.isMo){ mrrAll += pp.amt; feesAll += icFee(fuParse(l.crmnotes)); } else onceAll += pp.amt;
     });
     var sp2 = CHANNELS.reduce(function(a, c){ return a + spendFor(mk, c.k); }, 0);
     var o2 = monthLabel(mk) + ' so far:\n  ' + mb2.totals.closed + ' closed' +
@@ -8004,7 +8010,7 @@ function monthBreakdown(mk){
         b.cxv += pp.amt * ten; totals.cxv += pp.amt * ten;
         b.cxy1 += pp.amt * Math.min(12, ten); totals.cxy1 += pp.amt * Math.min(12, ten);
       } else { b.mrr += pp.amt; totals.mrr += pp.amt; }
-      if (fu.ic !== 'w'){ b.fees += CLPPS_PRICING.initialClean; totals.fees += CLPPS_PRICING.initialClean; }
+      { b.fees += icFee(fu); totals.fees += icFee(fu); }
     } else {
       b.once += pp.amt; totals.once += pp.amt;
     }
@@ -8440,7 +8446,7 @@ function renderRevenue(){
     if (!pp){ noPrice.push(l); return; }
     var amt = pp.amt, isMo = pp.isMo;
     var fu2 = fuParse(l.crmnotes);
-    var fee = (isMo && fu2.ic !== 'w') ? 40 : 0;  // $40 initial clean on recurring, unless waived
+    var fee = isMo ? icFee(fu2) : 0;  // $40 initial clean on recurring, unless waived
     var when = fu2.cd || String(l.created || '').slice(0, 10) || '';
     var key = when.slice(0, 7);
     if (key){
@@ -8788,7 +8794,7 @@ function cardHtml(l){
           (fu.att && fu.tx ? ' &nbsp;&middot;&nbsp; ' : '') +
           (fu.tx ? '&#128172; ' + fu.tx + ' text' + (fu.tx > 1 ? 's' : '') + ' &middot; last ' + esc(fu.txDate) : '') + '</div>'
       : '';
-    var icChip = fu.ic === 'w' ? '<div style="color:#5E35B1;font-size:12px;font-weight:700;margin-top:6px;">&#128142; Initial clean fee: WAIVED</div>' : '';
+    var icChip = fu.ic === 'w' ? '<div style="color:#5E35B1;font-size:12px;font-weight:700;margin-top:6px;">&#128142; Initial clean fee: WAIVED</div>' : (fu.ic ? '<div class="ic-chip" style="color:#5E35B1;font-size:12px;font-weight:700;margin-top:6px;">&#128142; Initial clean fee: $' + esc(fu.ic) + ' on the first invoice (set by the office)</div>' : '');
     var srcChip = fu.src ? '<div style="color:#8a6d1a;font-size:12px;font-weight:600;margin-top:6px;">&#128227; Source: ' + esc(fu.src) + (fu.hh ? ' <span style="font-weight:400;color:#707070;">&middot; they said: ' + esc(fu.hh) + '</span>' : '') + '</div>'
       : (fu.hh ? '<div style="color:#8a6d1a;font-size:12px;font-weight:600;margin-top:6px;">&#128227; How they heard of us: ' + esc(fu.hh) + '</div>' : '');
     // an order from the gift page: the invoice is the next step, not a phone call

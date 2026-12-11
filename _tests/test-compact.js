@@ -103,6 +103,14 @@ const ids = p => p.$$eval('#list .card', els => els.map(e => e.id.replace('card-
   await p.click('#cardsBtn'); await p.waitForTimeout(300);
   ok('Short cards goes back', await p.$eval('#card-L1', e => e.classList.contains('mini')));
 
+  /* ---- a $75 initial clean for a heavy yard ---- */
+  await p.evaluate(() => { const l = leads.find(x => x.id === 'L1'); l.crmnotes = '[IC:75] [QA:w] '; render(); openCard('L1'); });
+  ok('a card with the $75 initial clean says so', /Initial clean fee: \$75 on the first invoice/.test(await p.textContent('#card-L1')));
+  await p.evaluate(() => editLead('L1')); await p.waitForTimeout(200);
+  ok('the form offers $40 standard, $75 and waived, and opens on the card\'s $75', (await p.$$eval('#m-ic option', o => o.map(e => e.value).join('|'))) === '|75|w' && (await p.inputValue('#m-ic')) === '75');
+  ok('the money maths uses it: $75 for this card, $40 for a standard one, nothing when waived', await p.evaluate(() => icFee({ ic: '75' }) === 75 && icFee({ ic: '' }) === 40 && icFee({ ic: 'w' }) === 0 && icFee({ ic: "x');alert(1)" }) === 40));
+  await p.evaluate(() => { try { toggleAdd(); } catch (e) {} });
+
   /* ---- nothing waiting ---- */
   await p.evaluate(() => { leads.forEach(l => { if (l.status !== 'closed' && l.status !== 'cancelled') l.status = 'lost'; }); render(); });
   ok('an empty To do says so and offers everyone', /Nothing is waiting on you/.test(await p.textContent('#list')) && await p.isVisible('#list button'));
