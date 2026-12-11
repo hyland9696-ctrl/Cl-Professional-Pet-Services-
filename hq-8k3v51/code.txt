@@ -1413,8 +1413,12 @@ function sgJobs_() {
   var out = { ok:true, days: 30, visits: 0, minutes: 0, timed: 0, skipped: 0, skipReasons: {}, byDogs: {}, byDate: {}, techs: {}, skippedBy: {}, rate: { byPlan: {}, byDogs: {}, byWeekday: {} }, byClient: {} };
   var mins = {}, WD = ['sun','mon','tue','wed','thu','fri','sat'], cm = {}, recent = {};
   var bump = function(map, k, price, m) { var b = map[k] || (map[k] = { n: 0, price: 0, min: 0 }); b.n++; b.price += price; b.min += m; };
+  // each tech's own work over the whole 45 days: one short row a visit, no customer names
+  var byTech = {}, techOf = function(r) { var t = String(r[H.tech] || '').trim(); return t ? (byTech[t] || (byTech[t] = { v: [], s: [], r: {} })) : null; };
   rows.forEach(function(r) {
     var dt = String(r[H.date] || ''); if (!dt) return;
+    var tk = techOf(r), tst = String(r[H.status] || '');
+    if (tk) { if (/skip/.test(tst)) tk.s.push([dt, String(r[H.skip_reason] || 'no reason given').slice(0, 40)]); else if (/complet|done/.test(tst)) { var tm = parseFloat(r[H.minutes]) || 0; tk.v.push([dt, tm > 0 && tm < 180 ? Math.round(tm * 10) / 10 : 0, String(r[H.dogs] || ''), Math.round((parseFloat(r[H.price]) || 0) * 100) / 100]); } }
     // the last five visits at each house, over the whole 45 days the sheet holds
     var nm = String(r[H.client] || ''); if (nm) { var rc = recent[nm] || (recent[nm] = []); rc.push({ d: dt, min: Math.round(parseFloat(r[H.minutes]) || 0), who: String(r[H.tech] || '').split(' ')[0], skip: /skip/.test(String(r[H.status] || '')) ? String(r[H.skip_reason] || 'skipped') : '' }); }
     if (dt < cut) return;
@@ -1441,6 +1445,15 @@ function sgJobs_() {
   ['byPlan', 'byDogs', 'byWeekday'].forEach(function(g) { Object.keys(out.rate[g]).forEach(function(k) { var b = out.rate[g][k]; b.price = Math.round(b.price); b.min = Math.round(b.min); b.perHour = b.min ? Math.round(b.price / (b.min / 60)) : 0; }); });
   out.minutes = Math.round(out.minutes);
   Object.keys(out.byDate).forEach(function(k) { out.byDate[k].minutes = Math.round(out.byDate[k].minutes); out.byDate[k].price = Math.round(out.byDate[k].price); });
+  // and their days on the road from the routes sheet: miles, minutes out, driving, cleaning, stops, dollars
+  try {
+    var rs = sheet_().getParent().getSheetByName('routes'), cut45 = new Date(Date.now() - JOBS_DAYS * 86400000).toISOString().slice(0, 10);
+    if (rs && rs.getLastRow() > 1) rs.getRange(2, 1, rs.getLastRow() - 1, ROUTES_HEADERS.length).getValues().forEach(function(r) {
+      var d = String(r[0] || '').slice(0, 10), w = String(r[1] || '').trim(); if (!w || d < cut45 || !/^\d{4}-\d\d-\d\d$/.test(d)) return;
+      (byTech[w] || (byTech[w] = { v: [], s: [], r: {} })).r[d] = [parseFloat(r[2]) || 0, parseFloat(r[3]) || 0, parseFloat(r[4]) || 0, parseFloat(r[5]) || 0, parseFloat(r[6]) || 0, parseFloat(r[7]) || 0];
+    });
+  } catch (eR) {}
+  out.byTech = byTech;
   out.recent = {}; Object.keys(recent).forEach(function(k) { out.recent[k] = recent[k].sort(function(a, b) { return a.d < b.d ? 1 : -1; }).slice(0, 5); });
   return out;
 }
