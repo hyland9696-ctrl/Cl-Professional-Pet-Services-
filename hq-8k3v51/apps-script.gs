@@ -1388,19 +1388,72 @@ function sgJobsRange_(from, to) {
   }
   return out;
 }
-function sgPullJobs_(dry) {
-  var to = new Date().toISOString().slice(0, 10), from = new Date(Date.now() - JOBS_DAYS * 86400000).toISOString().slice(0, 10);
-  var list = sgJobsRange_(from, to);
-  var rows = list.map(function(j) {
+function jobRows_(list) {
+  return list.map(function(j) {
     var dogs = (String(j.service_plan_name || '').match(/^(\d+)d/) || [])[1] || '';
     return [String(j.date || '').slice(0, 10), j.commercial_name || ((j.first_name || '') + ' ' + (j.last_name || '')).trim(), String(j.zip || ''), String(j.status_name || '').toLowerCase(), j.skip_reason_title || '',
             String(j.start_time || '').slice(11, 16), String(j.end_time || '').slice(11, 16), Math.round(sgMinutes_(j) * 10) / 10, dogs, j.service_plan_slug || j.service_plan_name || '', j.price || '', j.assigned_to_name || '', j.commercial_name ? 1 : 0];
   });
+}
+/* Jesse: "we need to already keep more then 45 days of stats. We should be
+   keeping as much data as possible." The jobs sheet used to be wiped and
+   refilled with the last 45 days on every sync. Now only the days just
+   asked for are replaced; everything older stays for good. If Sweep&Go
+   answers with nothing for days we already hold, what we hold is kept. */
+function jobsUpsert_(rows, from, to) {
+  var sh = jobsSheet_(), W = JOBS_HEADERS.length, have = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, W).getValues() : [];
+  var day = function(r) { var v = r[0]; return (v instanceof Date ? v.toISOString() : String(v || '')).slice(0, 10); };
+  if (!rows.length) return have.length;
+  var out = have.filter(function(r) { var d = day(r); return d && (d < from || d > to); }).map(function(r) { r[0] = day(r); return r; })
+    .concat(rows.map(function(r) { return r.map(function(v) { return safeCell_(v == null ? '' : v); }); }));
+  out.sort(function(x, y) { return String(x[0]) < String(y[0]) ? -1 : String(x[0]) > String(y[0]) ? 1 : 0; });
+  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, W).clearContent();
+  if (out.length) sh.getRange(2, 1, out.length, W).setValues(out);
+  return out.length;
+}
+function sgPullJobs_(dry) {
+  var to = new Date().toISOString().slice(0, 10), from = new Date(Date.now() - JOBS_DAYS * 86400000).toISOString().slice(0, 10);
+  var rows = jobRows_(sgJobsRange_(from, to));
   if (dry) return rows.length;
-  var sh = jobsSheet_();
-  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, JOBS_HEADERS.length).clearContent();
-  if (rows.length) sh.getRange(2, 1, rows.length, JOBS_HEADERS.length).setValues(rows.map(function(r) { return r.map(function(v) { return safeCell_(v == null ? '' : v); }); }));
+  jobsUpsert_(rows, from, to);
+  // and the years before, in runs of their own until Sweep&Go has nothing older
+  try { if (!PropertiesService.getScriptProperties().getProperty('JOBS_BACK_DONE')) sgScheduleJobsBackfill_(); } catch (e) {}
   return rows.length;
+}
+/* Everything Sweep&Go still holds from before the sheet's oldest day, six
+   31-day windows a run. It stops by itself once twelve windows in a row come
+   back empty (a year with no visits: before the business was on
+   Sweep&Go) and never runs again after that. */
+var JOBS_BACK_STOP = '2015-01-01', JOBS_BACK_EMPTY_STOP = 12, JOBS_BACK_PER_RUN = 6;
+function sgScheduleJobsBackfill_() {
+  ScriptApp.getProjectTriggers().forEach(function(t) { if (t.getHandlerFunction() === 'sgJobsBackfill') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('sgJobsBackfill').timeBased().after(90 * 1000).create();
+}
+function sgJobsBackfill() {
+  try { ScriptApp.getProjectTriggers().forEach(function(t) { if (t.getHandlerFunction() === 'sgJobsBackfill') ScriptApp.deleteTrigger(t); }); } catch (e0) {}
+  var props = PropertiesService.getScriptProperties(); if (props.getProperty('JOBS_BACK_DONE')) return { ok:true, done:true };
+  var lock = LockService.getScriptLock(); if (!lock.tryLock(30000)) return { ok:false, error:'busy' };
+  try {
+    var sh = jobsSheet_(), oldest = '';
+    if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().forEach(function(r) { var v = r[0], d = (v instanceof Date ? v.toISOString() : String(v || '')).slice(0, 10); if (/^\d{4}-\d\d-\d\d$/.test(d) && (!oldest || d < oldest)) oldest = d; });
+    var reached = String(props.getProperty('JOBS_BACK_TO') || ''), edge = oldest || new Date().toISOString().slice(0, 10);
+    if (/^\d{4}-\d\d-\d\d$/.test(reached) && reached < edge) edge = reached;
+    var start = edge, empties = parseInt(props.getProperty('JOBS_BACK_EMPTY'), 10) || 0, rows = [], n = 0;
+    while (n < JOBS_BACK_PER_RUN && empties < JOBS_BACK_EMPTY_STOP && edge > JOBS_BACK_STOP) {
+      var to = dayShift_(edge, -1), from = dayShift_(to, -(SG_JOBS_MAX_DAYS - 1)), list = [];
+      // a window Sweep&Go refuses counts as an empty one, so a hard limit on how far back it goes ends the run instead of looping
+      try { list = sgFetch_('/api/v2/report/completed_jobs_report?date_from=' + from + '&date_to=' + to).job_list || []; } catch (e) { list = []; }
+      if (list.length) { rows = rows.concat(jobRows_(list)); empties = 0; } else empties++;
+      edge = from; n++;
+    }
+    if (rows.length) jobsUpsert_(rows, edge, dayShift_(start, -1));
+    var done = empties >= JOBS_BACK_EMPTY_STOP || edge <= JOBS_BACK_STOP;
+    props.setProperty('JOBS_BACK_TO', edge); props.setProperty('JOBS_BACK_EMPTY', String(empties));
+    if (done) props.setProperty('JOBS_BACK_DONE', new Date().toISOString().slice(0, 10));
+    else { try { sgScheduleJobsBackfill_(); } catch (e2) {} }
+    Logger.log('Visits backfill: ' + rows.length + ' visits, back to ' + edge + (done ? ', done' : ', more in a minute'));
+    return { ok:true, rows: rows.length, to: edge, done: done };
+  } finally { try { lock.releaseLock(); } catch (e3) {} }
 }
 function median_(a) { if (!a.length) return 0; var s = a.slice().sort(function(x, y) { return x - y; }); var m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }
 /* The last 30 days of work, folded small: visits, minutes, skips and why,
@@ -1414,11 +1467,22 @@ function sgJobs_() {
   var mins = {}, WD = ['sun','mon','tue','wed','thu','fri','sat'], cm = {}, recent = {};
   var bump = function(map, k, price, m) { var b = map[k] || (map[k] = { n: 0, price: 0, min: 0 }); b.n++; b.price += price; b.min += m; };
   // each tech's own work over the whole 45 days: one short row a visit, no customer names
-  var byTech = {}, techOf = function(r) { var t = String(r[H.tech] || '').trim(); return t ? (byTech[t] || (byTech[t] = { v: [], s: [], r: {} })) : null; };
+  var cut45 = new Date(Date.now() - JOBS_DAYS * 86400000).toISOString().slice(0, 10);
+  var byTech = {}, techOf = function(r) { var t = String(r[H.tech] || '').trim(); return t ? (byTech[t] || (byTech[t] = { v: [], s: [], r: {}, m: {} })) : null; };
+  var monthOf = function(tk, mk) { return tk.m[mk] || (tk.m[mk] = { n: 0, sk: 0, min: 0, t: 0, rev: 0, d: {}, mins: [], mi: 0, out: 0, dr: 0 }); };
   rows.forEach(function(r) {
-    var dt = String(r[H.date] || ''); if (!dt) return;
-    var tk = techOf(r), tst = String(r[H.status] || '');
-    if (tk) { if (/skip/.test(tst)) tk.s.push([dt, String(r[H.skip_reason] || 'no reason given').slice(0, 40)]); else if (/complet|done/.test(tst)) { var tm = parseFloat(r[H.minutes]) || 0; tk.v.push([dt, tm > 0 && tm < 180 ? Math.round(tm * 10) / 10 : 0, String(r[H.dogs] || ''), Math.round((parseFloat(r[H.price]) || 0) * 100) / 100]); } }
+    var dv = r[H.date], dt = (dv instanceof Date ? dv.toISOString() : String(dv || '')).slice(0, 10); if (!dt) return;
+    var tk = techOf(r), tst = String(r[H.status] || ''), fresh = dt >= cut45;
+    if (tk) {
+      var mo = monthOf(tk, dt.slice(0, 7));
+      if (/skip/.test(tst)) { mo.sk++; if (fresh) tk.s.push([dt, String(r[H.skip_reason] || 'no reason given').slice(0, 40)]); }
+      else if (/complet|done/.test(tst)) {
+        var tm = parseFloat(r[H.minutes]) || 0, tok = tm > 0 && tm < 180, tp = parseFloat(r[H.price]) || 0;
+        mo.n++; mo.rev += tp; mo.d[dt] = 1; if (tok) { mo.min += tm; mo.t++; mo.mins.push(tm); }
+        if (fresh) tk.v.push([dt, tok ? Math.round(tm * 10) / 10 : 0, String(r[H.dogs] || ''), Math.round(tp * 100) / 100]);
+      }
+    }
+    if (!fresh) return;   // everything below is about the last 45 days
     // the last five visits at each house, over the whole 45 days the sheet holds
     var nm = String(r[H.client] || ''); if (nm) { var rc = recent[nm] || (recent[nm] = []); rc.push({ d: dt, min: Math.round(parseFloat(r[H.minutes]) || 0), who: String(r[H.tech] || '').split(' ')[0], skip: /skip/.test(String(r[H.status] || '')) ? String(r[H.skip_reason] || 'skipped') : '' }); }
     if (dt < cut) return;
@@ -1447,12 +1511,17 @@ function sgJobs_() {
   Object.keys(out.byDate).forEach(function(k) { out.byDate[k].minutes = Math.round(out.byDate[k].minutes); out.byDate[k].price = Math.round(out.byDate[k].price); });
   // and their days on the road from the routes sheet: miles, minutes out, driving, cleaning, stops, dollars
   try {
-    var rs = sheet_().getParent().getSheetByName('routes'), cut45 = new Date(Date.now() - JOBS_DAYS * 86400000).toISOString().slice(0, 10);
+    var rs = sheet_().getParent().getSheetByName('routes');
     if (rs && rs.getLastRow() > 1) rs.getRange(2, 1, rs.getLastRow() - 1, ROUTES_HEADERS.length).getValues().forEach(function(r) {
-      var d = String(r[0] || '').slice(0, 10), w = String(r[1] || '').trim(); if (!w || d < cut45 || !/^\d{4}-\d\d-\d\d$/.test(d)) return;
-      (byTech[w] || (byTech[w] = { v: [], s: [], r: {} })).r[d] = [parseFloat(r[2]) || 0, parseFloat(r[3]) || 0, parseFloat(r[4]) || 0, parseFloat(r[5]) || 0, parseFloat(r[6]) || 0, parseFloat(r[7]) || 0];
+      var d = (r[0] instanceof Date ? r[0].toISOString() : String(r[0] || '')).slice(0, 10), w = String(r[1] || '').trim(); if (!w || !/^\d{4}-\d\d-\d\d$/.test(d)) return;
+      var tw = byTech[w] || (byTech[w] = { v: [], s: [], r: {}, m: {} }), mw = monthOf(tw, d.slice(0, 7));
+      mw.mi += parseFloat(r[2]) || 0; mw.out += parseFloat(r[3]) || 0; mw.dr += parseFloat(r[4]) || 0;
+      if (d < cut45) return;
+      tw.r[d] = [parseFloat(r[2]) || 0, parseFloat(r[3]) || 0, parseFloat(r[4]) || 0, parseFloat(r[5]) || 0, parseFloat(r[6]) || 0, parseFloat(r[7]) || 0];
     });
   } catch (eR) {}
+  // months, small: stops, skips, minutes, timed stops, dollars, days worked, median minutes, miles, minutes out, minutes driving
+  Object.keys(byTech).forEach(function(w) { var M = byTech[w].m; Object.keys(M).forEach(function(k) { var x = M[k]; M[k] = { n: x.n, sk: x.sk, min: Math.round(x.min), t: x.t, rev: Math.round(x.rev), d: Object.keys(x.d).length, med: Math.round(median_(x.mins) * 10) / 10, mi: Math.round(x.mi), out: Math.round(x.out), dr: Math.round(x.dr) }; }); });
   out.byTech = byTech;
   out.recent = {}; Object.keys(recent).forEach(function(k) { out.recent[k] = recent[k].sort(function(a, b) { return a.d < b.d ? 1 : -1; }).slice(0, 5); });
   return out;

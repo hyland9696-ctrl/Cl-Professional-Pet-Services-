@@ -830,7 +830,7 @@ function numbersOpen(){
    that was already live looked as if it had not worked. BUILD is stamped
    into this file and into version.json by tools/stamp-assets.py; when the
    two differ, a bar across the top offers the reload. */
-var BUILD = '73ed06f7';
+var BUILD = '029f20ea';
 function checkBuild(){
   try {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; })
@@ -7161,8 +7161,8 @@ function activeSettled(){ return !!(billing && billing.last && jobsData); }
    Jesse: "Build a employee card of just me Jesse and put it as one of the
    main boxes to click on when you first get on the leads page." Every figure
    is Sweep&Go's: the visits report (who, minutes, dogs, price, skips) and
-   the route report (miles, time out, time driving). 45 days is as far back
-   as the visits are kept. */
+   the route report (miles, time out, time driving). The day ranges cover the
+   last 45 days; the months go back as far as the visits history does. */
 var EMP_FIRST = 'Jesse', empOpen = false, empDays = 7;
 function empData(){
   var bt = jobsData && jobsData.byTech; if (!bt) return null;
@@ -7200,6 +7200,17 @@ function toggleEmp(force){
 }
 /* The visits arrive after the page has drawn: fill the box in when they do. */
 function empRefresh(){ try { var t = document.getElementById('empTile'); if (t) t.outerHTML = empTile(); if (empOpen) renderEmp(); } catch (e) {} }
+/* Every month the visits history holds, newest first. The script keeps every
+   visit for good and pulls the years before from Sweep&Go on its own. */
+function empMonths(){
+  var d = empData(), M = d && d.m; if (!M) return '';
+  var ks = Object.keys(M).filter(function(k){ return M[k].n || M[k].sk || M[k].mi; }).sort().reverse(); if (!ks.length) return '';
+  var td = 'padding:6px 8px;text-align:right;white-space:nowrap;border-top:1px solid #f1f3f2;', th = 'padding:6px 8px;text-align:right;font-size:10.5px;color:#707070;font-weight:700;white-space:nowrap;';
+  return '<h4>Month by month <span style="font-weight:400;color:#707070;">(' + ks.length + ' month' + (ks.length === 1 ? '' : 's') + ' on file)</span></h4>' +
+    '<div id="empMonths" style="overflow-x:auto;-webkit-overflow-scrolling:touch;"><table style="border-collapse:collapse;font-size:12px;min-width:100%;"><tr><th style="' + th + 'text-align:left;">Month</th><th style="' + th + '">Stops</th><th style="' + th + '">Days</th><th style="' + th + '">Min/stop</th><th style="' + th + '">Serviced</th><th style="' + th + '">$/hr</th><th style="' + th + '">Miles</th><th style="' + th + '">Skips</th></tr>' +
+    ks.map(function(k){ var x = M[k], hrs = x.out ? x.out / 60 : x.min / 60, p = k.split('-');
+      return '<tr><td style="' + td + 'text-align:left;font-weight:700;">' + MONTH_NAMES[parseInt(p[1], 10) - 1] + ' ' + p[0] + '</td><td style="' + td + 'font-weight:700;">' + x.n.toLocaleString() + '</td><td style="' + td + '">' + (x.d || '&ndash;') + '</td><td style="' + td + '">' + (x.med ? x.med : '&ndash;') + '</td><td style="' + td + '">' + (x.rev ? money(x.rev) : '&ndash;') + '</td><td style="' + td + '">' + (x.rev && hrs ? money(x.rev / hrs) : '&ndash;') + '</td><td style="' + td + '">' + (x.mi ? x.mi.toLocaleString() : '&ndash;') + '</td><td style="' + td + '">' + x.sk + '</td></tr>'; }).join('') + '</table></div>';
+}
 function empRange(n){ empDays = n; renderEmp(); }
 function renderEmp(){
   var box = document.getElementById('empPanel'); if (!box) return;
@@ -7214,7 +7225,7 @@ function renderEmp(){
   var cell = function(n, l){ return '<div><div class="n">' + n + '</div><div class="l">' + l + '</div></div>'; };
   var skipPct = s.stops + s.skipped ? Math.round(s.skipped / (s.stops + s.skipped) * 100) : 0;
   var h = head + '<div class="chips" style="margin:6px 0 0;">' + chip(7, 'Last 7 days') + chip(14, '14 days') + chip(30, '30 days') + chip(45, '45 days') + '</div>';
-  if (!s.stops && !s.skipped){ box.innerHTML = h + '<div style="font-size:12.5px;color:#707070;margin-top:10px;">No visits in these ' + empDays + ' days.</div>'; return; }
+  if (!s.stops && !s.skipped){ box.innerHTML = h + '<div style="font-size:12.5px;color:#707070;margin-top:10px;">No visits in these ' + empDays + ' days.</div>' + empMonths(); return; }
   h += '<div class="eg">' +
     cell(s.stops + delta(s.stops, prev && prev.stops), 'stops done') +
     cell(s.worked, 'days worked') +
@@ -7233,6 +7244,7 @@ function renderEmp(){
     (s.skipped ? Object.keys(s.why).sort(function(a, b){ return s.why[b] - s.why[a]; }).map(function(k){ return '<div class="er"><span>' + esc(k) + '</span><strong>' + s.why[k] + '</strong></div>'; }).join('') : '<div style="font-size:12.5px;color:#707070;">None.</div>');
   var dk = Object.keys(s.days).filter(function(k){ return s.days[k].stops > 0; }).sort().reverse().slice(0, 10);
   if (dk.length) h += '<h4>Day by day' + (dk.length < s.worked ? ' <span style="font-weight:400;color:#707070;">(latest ' + dk.length + ')</span>' : '') + '</h4>' + dk.map(function(k){ var x = s.days[k], dd = new Date(k + 'T12:00:00'); return '<div class="er"><span>' + esc(dd.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })) + '</span><span><strong>' + x.stops + ' stops</strong>' + (x.out ? ' &middot; ' + one(x.out / 60) + ' h out' : (x.min ? ' &middot; ' + one(x.min / 60) + ' h in yards' : '')) + (x.miles ? ' &middot; ' + Math.round(x.miles) + ' mi' : '') + '</span></div>'; }).join('');
+  h += empMonths();
   h += '<div style="font-size:11px;color:#707070;margin-top:10px;line-height:1.5;">From Sweep&amp;Go&rsquo;s visits and route reports. A stop with no start and end time counts as a stop but not toward minutes.</div>';
   box.innerHTML = h;
 }

@@ -12,7 +12,7 @@ const v = [], r = {};
 for (let d = 1; d <= 3; d++){ v.push([k(d), 10, '1', 20], [k(d), 12, '2', 20], [k(d), 20, '3', 20]); r[k(d)] = [30, 120, 45, 75, 3, 60]; }
 v.push([k(9), 15, '1', 20], [k(9), 0, '1', 20]); r[k(9)] = [20, 90, 30, 60, 2, 40];
 const JOBS = { ok: true, days: 30, visits: 11, minutes: 141, timed: 10, skipped: 1, skipReasons: {}, byDogs: {}, byDate: {}, techs: {}, skippedBy: {}, rate: { byPlan: {}, byDogs: {}, byWeekday: {} }, byClient: {}, recent: {},
-  byTech: { 'Jesse Duncan': { v, s: [[k(2), 'Gate locked']], r }, 'Other Tech': { v: Array.from({ length: 50 }, () => [k(1), 9, '1', 30]), s: [], r: {} } } };
+  byTech: { 'Jesse Duncan': { v, s: [[k(2), 'Gate locked']], r, m: { '2026-11': { n: 410, sk: 6, min: 4100, t: 400, rev: 9020, d: 21, med: 9.5, mi: 1210, out: 9000, dr: 3000 }, '2025-03': { n: 120, sk: 2, min: 1500, t: 118, rev: 2400, d: 12, med: 11, mi: 0, out: 0, dr: 0 }, '2024-01': { n: 0, sk: 0, min: 0, t: 0, rev: 0, d: 0, med: 0, mi: 0, out: 0, dr: 0 } } }, 'Other Tech': { v: Array.from({ length: 50 }, () => [k(1), 9, '1', 30]), s: [], r: {} } } };
 
 async function open(b, jobs){
   const p = await b.newPage({ viewport:{ width:430, height:932 } });
@@ -44,6 +44,9 @@ const txt = async (p, sel) => ((await p.$eval(sel, e => e.innerText)) || '').rep
   ok('$180 serviced is $30 an hour on the route; 90 miles is 10 a stop', /\$180/.test(t) && /\$30 an hour on the route/.test(t) && /90 miles · 10 a stop/.test(t), t);
   ok('the skip and its reason', /Skips: 1 \(10% of visits\)/.test(t) && /Gate locked 1/.test(t), t);
   ok('each day on its own line', (await p.$$eval('#empPanel .er', els => els.filter(e => /stops/.test(e.textContent) && /h out/.test(e.textContent)).length)) === 3);
+  { const rows = await p.$$eval('#empMonths tr', els => els.map(e => e.innerText.replace(/\s+/g, ' ').trim()));
+    ok('month by month, newest first, as far back as the history goes; a month with nothing in it is left out', rows.length === 3 && /^Nov 2026 410 21 9\.5 \$9,020 \$60 1,210 6$/.test(rows[1]) && /^Mar 2025 120 12 11 \$2,400 \$96 – 2$/.test(rows[2]) && /2 months on file/.test(t), rows.join(' | '));
+    ok('the month table slides inside its own box, the page does not', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); }
   ok('no customer name is anywhere on it', !/Nora/.test(t));
   await p.click('#empPanel .chip:has-text("14 days")'); await p.waitForTimeout(200);
   t = await txt(p, '#empPanel');

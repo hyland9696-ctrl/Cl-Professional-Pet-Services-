@@ -192,7 +192,7 @@ function build(leadRows){
     MailApp: { sendEmail: (o) => { mails.push(o); }, getRemainingDailyQuota: () => 100 }, Utilities: { getUuid: () => require('crypto').randomUUID(), formatDate: (d, tz, f) => f === 'yyyy-MM-dd' ? new Date(d).toISOString().slice(0, 10) : f === 'H' ? '12' : '202611', sleep: (ms) => { sleeps.push(ms); }, base64Encode: (s) => Buffer.from(String(s), 'utf8').toString('base64'), Charset: { UTF_8: 'utf8' }, newBlob: (c, type, name) => ({ c, type, name }), computeHmacSha256Signature: (v, k) => Array.from(require('crypto').createHmac('sha256', k).update(String(v)).digest()).map(b => b > 127 ? b - 256 : b) }, Session: { getScriptTimeZone: () => 'America/Chicago' },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (txt) => ({ _t: txt, setMimeType(){ return this; } }) },
   };
-  const F = new Function(...Object.keys(G), gs + '\nreturn { inventory_, supplyLines_, ownerReportText_, lateFee_, designCode_, mailSalt_, giftConfirm_, unsub_, activity_, list_, sgSync, sgHook_, sgBilling_, sgJobs_, setupSweepAndGo, weeklyPush, weeklyNumbers_, sgCreate_, sgSplitAddress_, sgQuotedBase_, doPost, followupsDue_, quoteFollowups, FU_STEPS, welcomeDue_, welcomeEmails, priceMove_, billingCsv_, sendCustomerMail_, testOfficeMail, dailyEmails, setupFollowups, install, INSTALL, sgBillingSync, sgSyncOnce, sgStatus, sgAllUntil_, tidySheet, payRemind_, paymentReminders, monthlyReport, eveningNudge, weeklyHousekeeping, publicDays_, cardFailedEmails, winbackEmails, leadRevival, referralThanks, campaignsDue, yearlyReport, yearlyReportText_, refCode_, doGet, pin_, sgRoutesBackfill, mileage_, hourlyNudge, anniversaryEmails, refreshReviews, monthlyReportText_, list_, ROUTES_BACK_TO, outreach_, springRestart, account_, acctToken_, refInvite_, ladderStep_, prepayText_, prepayInvite_, prepayRenewals, ownerReportText_, ownerReport, users_, who_, can_, checkin_, activity_, priceMove_ };')(...Object.values(G));
+  const F = new Function(...Object.keys(G), gs + '\nreturn { sgJobsBackfill, inventory_, supplyLines_, ownerReportText_, lateFee_, designCode_, mailSalt_, giftConfirm_, unsub_, activity_, list_, sgSync, sgHook_, sgBilling_, sgJobs_, setupSweepAndGo, weeklyPush, weeklyNumbers_, sgCreate_, sgSplitAddress_, sgQuotedBase_, doPost, followupsDue_, quoteFollowups, FU_STEPS, welcomeDue_, welcomeEmails, priceMove_, billingCsv_, sendCustomerMail_, testOfficeMail, dailyEmails, setupFollowups, install, INSTALL, sgBillingSync, sgSyncOnce, sgStatus, sgAllUntil_, tidySheet, payRemind_, paymentReminders, monthlyReport, eveningNudge, weeklyHousekeeping, publicDays_, cardFailedEmails, winbackEmails, leadRevival, referralThanks, campaignsDue, yearlyReport, yearlyReportText_, refCode_, doGet, pin_, sgRoutesBackfill, mileage_, hourlyNudge, anniversaryEmails, refreshReviews, monthlyReportText_, list_, ROUTES_BACK_TO, outreach_, springRestart, account_, acctToken_, refInvite_, ladderStep_, prepayText_, prepayInvite_, prepayRenewals, ownerReportText_, ownerReport, users_, who_, can_, checkin_, activity_, priceMove_ };')(...Object.values(G));
   return { F, sheets, props };
 }
 
@@ -262,6 +262,32 @@ function build(leadRows){
     ok('the 45 days of visits are asked for in windows of 31 days or fewer, end to end with no gap (Sweep&Go refuses more than 31 at once)', win.length >= 2 && win.every(w => w[2] <= 31) && win[0][0] === d(45) && win[win.length - 1][1] === d(0) && win.every((w, i) => !i || new Date(w[0]) - new Date(win[i - 1][1]) === 864e5), JSON.stringify(win)); }
   { const bt = jobs.byTech || {}, jk = Object.keys(bt).filter(n => /^Jesse/.test(n))[0], j = jk && bt[jk];
     ok('each tech gets their own visits (date, minutes, dogs, price), skips and route days, with no customer name in any of it', !!j && j.v.some(v => v[0] === d(1) && v[1] === 12 && v[2] === '2' && v[3] === 35) && Object.keys(j.r).length >= 1 && j.r[Object.keys(j.r)[0]][0] === 61.5 && !/Dana|Kelly|Nancy/.test(JSON.stringify(bt)), JSON.stringify(bt).slice(0, 400)); }
+  { /* ---- the visits history is kept, and the years before are pulled ---- */
+    const JH = 0, rowsNow = () => sheets.jobs.rows.slice(1).filter(r => r[0]);
+    // a visit from four months ago already on file, as an earlier sync left it
+    sheets.jobs.rows.push([d(120), 'Old Olive', '63376', 'completed', '', '09:00', '09:10', 10, '1', 'once_a_week', '25.00', 'Jesse Duncan', 0]);
+    const before = rowsNow().length;
+    F.sgSync(false);
+    ok('a sync replaces only the 45 days it asked for: the old visit stays, the recent ones are not doubled', rowsNow().length === before && rowsNow().some(r => r[1] === 'Old Olive'), rowsNow().length + ' vs ' + before);
+    ok('and it books a run of its own to pull the years before', triggers.includes('sgJobsBackfill'));
+    const saved = API['/api/v2/report/completed_jobs_report']; throttle = 0;
+    API['/api/v2/report/completed_jobs_report'] = { job_list: saved.job_list.concat([{ first_name:'Ancient', last_name:'Andy', zip:'63376', status_name:'completed', start_time: d(400) + ' 09:00:00', end_time: d(400) + ' 09:20:00', service_plan_name:'1d-1xW', date: d(400), price:'30.00', duration:'20:00', assigned_to_name:'Jesse Duncan' }]) };
+    let runs = 0, last; calls.length = 0;
+    do { triggers.length = 0; last = F.sgJobsBackfill(); runs++; } while (!last.done && runs < 12);
+    const win = calls.filter(u => /completed_jobs_report/.test(u)).map(u => u.match(/date_from=([\d-]+)&date_to=([\d-]+)/));
+    ok('the backfill walks back a 31-day window at a time from the oldest day on file and brings in a visit from 400 days ago', rowsNow().some(r => r[1] === 'Ancient Andy' && r[0] === d(400)) && win.every(m => (new Date(m[2]) - new Date(m[1])) / 864e5 + 1 <= 31) && win[0][2] === d(121), JSON.stringify(win.slice(0, 2)));
+    ok('it stops by itself after twelve empty windows in a row (a year of nothing), in a few runs, and marks itself done', last.done === true && runs >= 2 && runs < 12 && !triggers.includes('sgJobsBackfill'), runs + ' runs');
+    ok('the sheet stays in date order with nothing doubled', rowsNow().every((r, i, a) => !i || a[i - 1][0] <= r[0]) && rowsNow().filter(r => r[1] === 'Old Olive').length === 1);
+    calls.length = 0; triggers.length = 0;
+    ok('once done it never asks again, and later syncs book no more runs', F.sgJobsBackfill().done === true && calls.length === 0 && (F.sgSync(false), !triggers.includes('sgJobsBackfill')));
+    API['/api/v2/report/completed_jobs_report'] = { job_list: [] };
+    const held = rowsNow().length; F.sgSync(false);
+    ok('if Sweep&Go answers with no visits at all, what is on file is kept rather than wiped', rowsNow().length === held);
+    API['/api/v2/report/completed_jobs_report'] = saved; F.sgSync(false);
+    const jm = F.sgJobs_().byTech['Jesse Duncan'].m;
+    ok('each tech gets a line a month for the whole history: the visit from 400 days ago is in its month with its 20 minutes and $30', jm[d(400).slice(0, 7)] && jm[d(400).slice(0, 7)].n >= 1 && jm[d(400).slice(0, 7)].med === 20 && jm[d(400).slice(0, 7)].rev === 30 && jm[d(120).slice(0, 7)].n >= 1, JSON.stringify(jm));
+    ok('the 45-day parts of the fold leave the old visits out', !F.sgJobs_().recent['Ancient Andy'] && !F.sgJobs_().byTech['Jesse Duncan'].v.some(v => v[0] < d(45)));
+  }
   ok('the jobs fold reads the visits: one done in 12 minutes for 2 dogs, one skipped for the gate', jobs.visits === 1 && jobs.skipped === 1 && jobs.byDogs['2'].median === 12 && jobs.skipReasons['Gate locked'] === 1, JSON.stringify(jobs));
   ok('and the last visits at each house, newest first, with minutes, who, and a skip reason', jobs.recent['Dana Deo'] && jobs.recent['Dana Deo'][0].min === 12 && jobs.recent['Dana Deo'][0].who === 'Jesse' && jobs.recent['Kelly .'][0].skip === 'Gate locked', JSON.stringify(jobs.recent));
   ok('who was skipped, and dollars an hour by plan, dogs and weekday', jobs.skippedBy['Kelly .'] === 1 && jobs.rate.byPlan.weekly.n === 1 && jobs.rate.byPlan.weekly.perHour === 175 && jobs.rate.byDogs['2'].perHour === 175 && Object.keys(jobs.rate.byWeekday).length === 1, JSON.stringify(jobs.rate));
