@@ -1378,11 +1378,23 @@ function jobsSheet_() {
   if (!sh) { sh = ss.insertSheet('jobs'); sh.appendRow(JOBS_HEADERS); try { sh.getRange(1, 1, sh.getMaxRows(), JOBS_HEADERS.length).setNumberFormat('@'); } catch (e) {} }
   return sh;
 }
+/* Minutes at a stop. The clock times first: Sweep&Go's "duration" turned out
+   to be hours:minutes:seconds on the real account, and reading it as
+   minutes:seconds made every stop about 0.1 of a minute (Jesse's card showed
+   "Min/stop 0.1"). Start to end cannot be misread. */
 function sgMinutes_(j) {
-  var d = String(j.duration || '').match(/^(\d+):(\d+)/);
-  if (d) return parseInt(d[1], 10) + parseInt(d[2], 10) / 60;
   if (j.start_time && j.end_time) { var ms = new Date(String(j.end_time).replace(' ', 'T')) - new Date(String(j.start_time).replace(' ', 'T')); if (ms > 0 && ms < 6 * 3600000) return ms / 60000; }
+  var d = String(j.duration || '').match(/^(\d+):(\d+)(?::(\d+))?/);
+  if (d) return d[3] != null ? parseInt(d[1], 10) * 60 + parseInt(d[2], 10) + parseInt(d[3], 10) / 60 : parseInt(d[1], 10) + parseInt(d[2], 10) / 60;
   return 0;
+}
+/* The same for a row already in the jobs sheet: its start and end (HH:MM)
+   are trusted over the minutes column, which older rows hold misread. */
+function rowMinutes_(r, H) {
+  var hm = function(v) { if (v instanceof Date) return v.getHours() * 60 + v.getMinutes(); var m = String(v || '').match(/^(\d{1,2}):(\d{2})/); return m ? parseInt(m[1], 10) * 60 + parseInt(m[2], 10) : -1; };
+  var a = hm(r[H.start]), b = hm(r[H.end]), kept = parseFloat(r[H.minutes]) || 0;
+  if (a < 0 || b < 0 || b < a || b - a >= 360) return kept;
+  return Math.abs(kept - (b - a)) <= 1.5 ? kept : b - a;   // a fresh row's own figure has the seconds in it
 }
 /* Sweep&Go began refusing this report for more than 31 days at a time in
    December 2026 ("The date range cannot exceed 31 days, including both
@@ -1498,16 +1510,16 @@ function sgJobs_() {
       var mo = monthOf(tk, dt.slice(0, 7));
       if (/skip/.test(tst)) { mo.sk++; if (fresh) tk.s.push([dt, String(r[H.skip_reason] || 'no reason given').slice(0, 40)]); }
       else if (/complet|done/.test(tst)) {
-        var tm = parseFloat(r[H.minutes]) || 0, tok = tm > 0 && tm < 180, tp = parseFloat(r[H.price]) || 0;
+        var tm = rowMinutes_(r, H), tok = tm > 0 && tm < 180, tp = parseFloat(r[H.price]) || 0;
         mo.n++; mo.rev += tp; mo.d[dt] = 1; if (tok) { mo.min += tm; mo.t++; mo.mins.push(tm); }
         if (fresh) tk.v.push([dt, tok ? Math.round(tm * 10) / 10 : 0, String(r[H.dogs] || ''), Math.round(tp * 100) / 100]);
       }
     }
     if (!fresh) return;   // everything below is about the last 45 days
     // the last five visits at each house, over the whole 45 days the sheet holds
-    var nm = String(r[H.client] || ''); if (nm) { var rc = recent[nm] || (recent[nm] = []); rc.push({ d: dt, min: Math.round(parseFloat(r[H.minutes]) || 0), who: String(r[H.tech] || '').split(' ')[0], skip: /skip/.test(String(r[H.status] || '')) ? String(r[H.skip_reason] || 'skipped') : '' }); }
+    var nm = String(r[H.client] || ''); if (nm) { var rc = recent[nm] || (recent[nm] = []); rc.push({ d: dt, min: Math.round(rowMinutes_(r, H)), who: String(r[H.tech] || '').split(' ')[0], skip: /skip/.test(String(r[H.status] || '')) ? String(r[H.skip_reason] || 'skipped') : '' }); }
     if (dt < cut) return;
-    var st = String(r[H.status] || ''), m = parseFloat(r[H.minutes]) || 0, dogs = String(r[H.dogs] || '') || '?';
+    var st = String(r[H.status] || ''), m = rowMinutes_(r, H), dogs = String(r[H.dogs] || '') || '?';
     var day = out.byDate[dt] || (out.byDate[dt] = { visits: 0, skipped: 0, minutes: 0, price: 0 });
     if (/skip/.test(st)) { out.skipped++; day.skipped++; var why = String(r[H.skip_reason] || 'no reason given'); out.skipReasons[why] = (out.skipReasons[why] || 0) + 1; var who = String(r[H.client] || ''); if (who) out.skippedBy[who] = (out.skippedBy[who] || 0) + 1; return; }
     if (!/complet|done/.test(st)) return;
@@ -2551,7 +2563,7 @@ function account_(t) {
     var js = jobsSheet_();
     if (js.getLastRow() > 1) {
       var jr = js.getRange(2, 1, js.getLastRow() - 1, JOBS_HEADERS.length).getValues(), JH = {}; JOBS_HEADERS.forEach(function(h, i) { JH[h] = i; });
-      out.visits = jr.filter(function(r) { return names[sgNorm_(r[JH.client])]; }).map(function(r) { return { date: String(r[JH.date] || '').slice(0, 10), status: String(r[JH.status] || ''), skip: String(r[JH.skip_reason] || ''), start: String(r[JH.start] || ''), minutes: Math.round(parseFloat(r[JH.minutes]) || 0), tech: String(r[JH.tech] || '').split(/\s+/)[0] }; })
+      out.visits = jr.filter(function(r) { return names[sgNorm_(r[JH.client])]; }).map(function(r) { return { date: String(r[JH.date] || '').slice(0, 10), status: String(r[JH.status] || ''), skip: String(r[JH.skip_reason] || ''), start: String(r[JH.start] || ''), minutes: Math.round(rowMinutes_(r, JH)), tech: String(r[JH.tech] || '').split(/\s+/)[0] }; })
         .sort(function(a, b) { return a.date < b.date ? 1 : -1; }).slice(0, 12);
     }
   } catch (e) {}

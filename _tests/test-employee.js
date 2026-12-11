@@ -40,10 +40,10 @@ const txt = async (p, sel) => ((await p.$eval(sel, e => e.innerText)) || '').rep
   ok('a tap opens it right under the boxes', await p.isVisible('#empPanel') && await p.evaluate(() => document.getElementById('empPanel').getBoundingClientRect().top < 320));
   ok('7 days: 9 stops over 3 days, 3 a day, and only his (not the other tech\'s 50)', /9 ▲350% stops done/.test(t) && /3 days worked/.test(t) && /3 stops a day/.test(t), t);
   ok('the median stop is 12 minutes, and by dogs 10, 12 and 20', /12 [▲▼]\d+% minutes a stop|12 minutes a stop/.test(t) && /1 dog 10 min over 3 stops/.test(t) && /2 dogs 12 min over 3 stops/.test(t) && /3\+ dogs 20 min over 3 stops/.test(t), t);
-  ok('hours in the yards (2.1) and out on the route (6), from the two reports', /2\.1 hours in the yards/.test(t) && /6 hours out on the route/.test(t), t);
-  ok('$180 serviced is $30 an hour on the route; 90 miles is 10 a stop', /\$180/.test(t) && /\$30 an hour on the route/.test(t) && /90 miles · 10 a stop/.test(t), t);
+  ok('hours in the yards (2.1) and out on the route (6), from the two reports', /2\.1 hours in the yards/.test(t) && /6 planned route hours/.test(t), t);
+  ok('$180 serviced is $30 an hour on the route; 90 miles is 10 a stop', /\$180/.test(t) && /\$30 an hour of planned route/.test(t) && /90 planned route distance\* · 10 a stop/.test(t), t);
   ok('the skip and its reason', /Skips: 1 \(10% of visits\)/.test(t) && /Gate locked 1/.test(t), t);
-  ok('each day on its own line', (await p.$$eval('#empPanel .er', els => els.filter(e => /stops/.test(e.textContent) && /h out/.test(e.textContent)).length)) === 3);
+  ok('each day on its own line', (await p.$$eval('#empPanel .er', els => els.filter(e => /stops/.test(e.textContent) && /h planned/.test(e.textContent)).length)) === 3);
   { const rows = await p.$$eval('#empMonths tr', els => els.map(e => e.innerText.replace(/\s+/g, ' ').trim()));
     ok('month by month, newest first, as far back as the history goes; a month with nothing in it is left out', rows.length === 3 && /^Nov 2026 410 21 9\.5 \$9,020 \$60 1,210 6$/.test(rows[1]) && /^Mar 2025 120 12 11 \$2,400 \$96 – 2$/.test(rows[2]) && /2 months on file/.test(t), rows.join(' | '));
     ok('the month table slides inside its own box, the page does not', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); }
