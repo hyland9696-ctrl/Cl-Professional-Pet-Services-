@@ -685,6 +685,10 @@ function doPost(e) {
     var me = can_(body.key, 'activity'); if (!me) return json_({ok:false, error:'bad pin'});
     return json_(activity_(body));
   }
+  if (body.action === 'sgshape') {
+    var meS = can_(body.key, 'sgshape'); if (!meS || meS.role !== 'owner') return json_({ok:false, error:'bad pin'});
+    try { return json_(sgShape_()); } catch (eS) { return json_({ok:false, error:String(eS && eS.message || eS).slice(0, 200)}); }
+  }
   if (body.action === 'inventory') {
     var me = can_(body.key, 'inventory'); if (!me) return json_({ok:false, error:'bad pin'});
     return json_(inventory_(body, me));
@@ -1378,6 +1382,23 @@ function jobsSheet_() {
   if (!sh) { sh = ss.insertSheet('jobs'); sh.appendRow(JOBS_HEADERS); try { sh.getRange(1, 1, sh.getMaxRows(), JOBS_HEADERS.length).setNumberFormat('@'); } catch (e) {} }
   return sh;
 }
+/* What Sweep&Go's two reports actually look like, with every value masked
+   (each letter an "a", each digit a "9") so no name, address or amount
+   leaves the script. Two fixes in one week came from guessing a field's
+   format (a 31-day limit, a duration in hours:minutes:seconds); this lets
+   the format be looked at instead. Owner only. */
+function sgMask_(o) {
+  var out = {}; Object.keys(o || {}).forEach(function(k) { var v = o[k]; out[k] = v == null ? 'null' : typeof v === 'object' ? (Array.isArray(v) ? 'list of ' + v.length : 'object') : (typeof v) + ':' + String(v).slice(0, 24).replace(/[A-Za-z]/g, 'a').replace(/\d/g, '9'); });
+  return out;
+}
+function sgShape_() {
+  SG_DEADLINE = Date.now() + 60 * 1000;
+  var out = { ok: true }, day = new Date(Date.now() - 86400000).toISOString().slice(0, 10), wk = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
+  try { var j = sgFetch_('/api/v2/report/completed_jobs_report?date_from=' + wk + '&date_to=' + day); out.jobsTop = Object.keys(j).filter(function(k) { return k !== 'job_list'; }).reduce(function(m, k) { m[k] = typeof j[k] === 'object' ? 'object' : String(j[k]).slice(0, 30); return m; }, {}); out.jobs = (j.job_list || []).length; out.job = sgMask_((j.job_list || []).filter(function(x) { return /complet/i.test(String(x.status_name)); })[0] || (j.job_list || [])[0]); out.statuses = (j.job_list || []).reduce(function(m, x) { var k = String(x.status_name || ''); m[k] = (m[k] || 0) + 1; return m; }, {}); } catch (e) { out.jobsError = String(e.message).slice(0, 160); }
+  try { var r = null; for (var i = 1; i <= 7 && !r; i++) { var rd = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10), rr = sgFetch_('/api/v2/report/route_planning_report?date=' + rd); if ((rr.route_reports || []).length) { r = rr; out.routeDate = rd; } }
+    if (r) { out.routeTop = Object.keys(r).filter(function(k) { return k !== 'route_reports'; }).reduce(function(m, k) { m[k] = typeof r[k] === 'object' ? 'object' : String(r[k]).slice(0, 30); return m; }, {}); out.route = sgMask_(r.route_reports[0]); } } catch (e2) { out.routeError = String(e2.message).slice(0, 160); }
+  return out;
+}
 /* Minutes at a stop. The clock times first: Sweep&Go's "duration" turned out
    to be hours:minutes:seconds on the real account, and reading it as
    minutes:seconds made every stop about 0.1 of a minute (Jesse's card showed
@@ -1390,9 +1411,9 @@ function sgMinutes_(j) {
 }
 /* The same for a row already in the jobs sheet: its start and end (HH:MM)
    are trusted over the minutes column, which older rows hold misread. */
+function clockMin_(v) { if (v instanceof Date) return v.getHours() * 60 + v.getMinutes(); var m = String(v || '').match(/^(\d{1,2}):(\d{2})/); return m ? parseInt(m[1], 10) * 60 + parseInt(m[2], 10) : -1; }
 function rowMinutes_(r, H) {
-  var hm = function(v) { if (v instanceof Date) return v.getHours() * 60 + v.getMinutes(); var m = String(v || '').match(/^(\d{1,2}):(\d{2})/); return m ? parseInt(m[1], 10) * 60 + parseInt(m[2], 10) : -1; };
-  var a = hm(r[H.start]), b = hm(r[H.end]), kept = parseFloat(r[H.minutes]) || 0;
+  var a = clockMin_(r[H.start]), b = clockMin_(r[H.end]), kept = parseFloat(r[H.minutes]) || 0;
   if (a < 0 || b < 0 || b < a || b - a >= 360) return kept;
   return Math.abs(kept - (b - a)) <= 1.5 ? kept : b - a;   // a fresh row's own figure has the seconds in it
 }
@@ -1502,6 +1523,8 @@ function sgJobs_() {
   // each tech's own work over the whole 45 days: one short row a visit, no customer names
   var cut45 = new Date(Date.now() - JOBS_DAYS * 86400000).toISOString().slice(0, 10);
   var byTech = {}, techOf = function(r) { var t = String(r[H.tech] || '').trim(); return t ? (byTech[t] || (byTech[t] = { v: [], s: [], r: {}, m: {} })) : null; };
+  // the day as it was worked: the first stop's start to the last stop's end, per tech per day
+  var span = {};
   var monthOf = function(tk, mk) { return tk.m[mk] || (tk.m[mk] = { n: 0, sk: 0, min: 0, t: 0, rev: 0, d: {}, mins: [], mi: 0, out: 0, dr: 0 }); };
   rows.forEach(function(r) {
     var dv = r[H.date], dt = (dv instanceof Date ? dv.toISOString() : String(dv || '')).slice(0, 10); if (!dt) return;
@@ -1512,6 +1535,8 @@ function sgJobs_() {
       else if (/complet|done/.test(tst)) {
         var tm = rowMinutes_(r, H), tok = tm > 0 && tm < 180, tp = parseFloat(r[H.price]) || 0;
         mo.n++; mo.rev += tp; mo.d[dt] = 1; if (tok) { mo.min += tm; mo.t++; mo.mins.push(tm); }
+        var c1 = clockMin_(r[H.start]), c2 = clockMin_(r[H.end]);
+        if (c1 >= 0 && c2 >= c1) { var sk2 = String(r[H.tech]).trim() + '|' + dt, sp = span[sk2] || (span[sk2] = [c1, c2]); if (c1 < sp[0]) sp[0] = c1; if (c2 > sp[1]) sp[1] = c2; }
         if (fresh) tk.v.push([dt, tok ? Math.round(tm * 10) / 10 : 0, String(r[H.dogs] || ''), Math.round(tp * 100) / 100]);
       }
     }
@@ -1553,8 +1578,11 @@ function sgJobs_() {
       tw.r[d] = [parseFloat(r[2]) || 0, parseFloat(r[3]) || 0, parseFloat(r[4]) || 0, parseFloat(r[5]) || 0, parseFloat(r[6]) || 0, parseFloat(r[7]) || 0];
     });
   } catch (eR) {}
+  Object.keys(span).forEach(function(k) { var i = k.lastIndexOf('|'), w = k.slice(0, i), d = k.slice(i + 1), len = span[k][1] - span[k][0], tw = byTech[w]; if (!tw || len <= 0 || len > 16 * 60) return;
+    var mo = tw.m[d.slice(0, 7)]; if (mo) mo.act = (mo.act || 0) + len;
+    if (d >= cut45) (tw.a || (tw.a = {}))[d] = len; });
   // months, small: stops, skips, minutes, timed stops, dollars, days worked, median minutes, miles, minutes out, minutes driving
-  Object.keys(byTech).forEach(function(w) { var M = byTech[w].m; Object.keys(M).forEach(function(k) { var x = M[k]; M[k] = { n: x.n, sk: x.sk, min: Math.round(x.min), t: x.t, rev: Math.round(x.rev), d: Object.keys(x.d).length, med: Math.round(median_(x.mins) * 10) / 10, mi: Math.round(x.mi), out: Math.round(x.out), dr: Math.round(x.dr) }; }); });
+  Object.keys(byTech).forEach(function(w) { var M = byTech[w].m; Object.keys(M).forEach(function(k) { var x = M[k]; M[k] = { n: x.n, sk: x.sk, min: Math.round(x.min), t: x.t, rev: Math.round(x.rev), d: Object.keys(x.d).length, med: Math.round(median_(x.mins) * 10) / 10, mi: Math.round(x.mi), out: Math.round(x.out), dr: Math.round(x.dr), act: Math.round(x.act || 0) }; }); });
   out.byTech = byTech;
   out.recent = {}; Object.keys(recent).forEach(function(k) { out.recent[k] = recent[k].sort(function(a, b) { return a.d < b.d ? 1 : -1; }).slice(0, 5); });
   return out;

@@ -830,7 +830,7 @@ function numbersOpen(){
    that was already live looked as if it had not worked. BUILD is stamped
    into this file and into version.json by tools/stamp-assets.py; when the
    two differ, a bar across the top offers the reload. */
-var BUILD = 'b0468ff6';
+var BUILD = '3e770947';
 function checkBuild(){
   try {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; })
@@ -7174,17 +7174,20 @@ function empKey(n){ return new Date(Date.now() - n * 86400000).toISOString().sli
 function empStats(days, back){
   var d = empData(); if (!d) return null;
   var to = empKey(back || 0), from = empKey((back || 0) + days - 1), inw = function(k){ return k >= from && k <= to; };
-  var o = { stops: 0, skipped: 0, min: 0, timed: 0, rev: 0, miles: 0, out: 0, drive: 0, days: {}, why: {}, dogs: {} };
+  var o = { stops: 0, skipped: 0, min: 0, timed: 0, rev: 0, miles: 0, out: 0, drive: 0, act: 0, days: {}, why: {}, dogs: {} };
   (d.v || []).forEach(function(v){ if (!inw(v[0])) return; o.stops++; o.rev += v[3] || 0; (o.days[v[0]] = o.days[v[0]] || { stops: 0, min: 0, miles: 0, out: 0 }).stops++;
     if (v[1] > 0){ o.min += v[1]; o.timed++; o.days[v[0]].min += v[1]; var g = parseInt(v[2], 10) >= 3 ? '3+' : (v[2] || '?'); (o.dogs[g] = o.dogs[g] || []).push(v[1]); } });
   (d.s || []).forEach(function(x){ if (!inw(x[0])) return; o.skipped++; o.why[x[1]] = (o.why[x[1]] || 0) + 1; });
   Object.keys(d.r || {}).forEach(function(k){ if (!inw(k)) return; var r = d.r[k]; o.miles += r[0] || 0; o.out += r[1] || 0; o.drive += r[2] || 0; var dd = o.days[k] = o.days[k] || { stops: 0, min: 0, miles: 0, out: 0 }; dd.miles = r[0] || 0; dd.out = r[1] || 0; });
+  // the day as it was worked, first stop's start to last stop's end (the script sends it once it has been updated)
+  Object.keys(d.a || {}).forEach(function(k){ if (!inw(k)) return; o.act += d.a[k]; (o.days[k] = o.days[k] || { stops: 0, min: 0, miles: 0, out: 0 }).act = d.a[k]; });
   o.worked = Object.keys(o.days).filter(function(k){ return o.days[k].stops > 0; }).length;
   o.med = {}; Object.keys(o.dogs).forEach(function(g){ var a = o.dogs[g].slice().sort(function(x, y){ return x - y; }), m = Math.floor(a.length / 2); o.med[g] = { n: a.length, m: a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2 }; });
   var all = [].concat.apply([], Object.keys(o.dogs).map(function(g){ return o.dogs[g]; })).sort(function(x, y){ return x - y; }), mm = Math.floor(all.length / 2);
   o.pace = all.length ? (all.length % 2 ? all[mm] : (all[mm - 1] + all[mm]) / 2) : 0;
-  // dollars an hour: against the whole time out on the route when Sweep&Go has it, else against time in the yards
-  o.hrs = o.out ? o.out / 60 : o.min / 60; o.hrsKind = o.out ? 'of planned route*' : 'in the yards';
+  // dollars an hour: against the real working day (first stop to last) when the script sends it, else against time in the yards.
+  // Never against Sweep&Go's planned route hours: Jesse's card showed 12.9 "hours out" on a day that was nothing like it.
+  o.hrs = o.act ? o.act / 60 : o.min / 60; o.hrsKind = o.act ? 'first stop to last' : 'in the yards';
   o.perHour = o.hrs ? o.rev / o.hrs : 0;
   return o;
 }
@@ -7208,7 +7211,7 @@ function empMonths(){
   var td = 'padding:6px 8px;text-align:right;white-space:nowrap;border-top:1px solid #f1f3f2;', th = 'padding:6px 8px;text-align:right;font-size:10.5px;color:#707070;font-weight:700;white-space:nowrap;';
   return '<h4>Month by month <span style="font-weight:400;color:#707070;">(' + ks.length + ' month' + (ks.length === 1 ? '' : 's') + ' on file)</span></h4>' +
     '<div id="empMonths" style="overflow-x:auto;-webkit-overflow-scrolling:touch;"><table style="border-collapse:collapse;font-size:12px;min-width:100%;"><tr><th style="' + th + 'text-align:left;">Month</th><th style="' + th + '">Stops</th><th style="' + th + '">Days</th><th style="' + th + '">Min/stop</th><th style="' + th + '">Serviced</th><th style="' + th + '">$/hr</th><th style="' + th + '">Planned dist.*</th><th style="' + th + '">Skips</th></tr>' +
-    ks.map(function(k){ var x = M[k], hrs = x.out ? x.out / 60 : x.min / 60, p = k.split('-');
+    ks.map(function(k){ var x = M[k], hrs = x.act ? x.act / 60 : x.min / 60, p = k.split('-');
       return '<tr><td style="' + td + 'text-align:left;font-weight:700;">' + MONTH_NAMES[parseInt(p[1], 10) - 1] + ' ' + p[0] + '</td><td style="' + td + 'font-weight:700;">' + x.n.toLocaleString() + '</td><td style="' + td + '">' + (x.d || '&ndash;') + '</td><td style="' + td + '">' + (x.med ? x.med : '&ndash;') + '</td><td style="' + td + '">' + (x.rev ? money(x.rev) : '&ndash;') + '</td><td style="' + td + '">' + (x.rev && hrs ? money(x.rev / hrs) : '&ndash;') + '</td><td style="' + td + '">' + (x.mi ? x.mi.toLocaleString() : '&ndash;') + '</td><td style="' + td + '">' + x.sk + '</td></tr>'; }).join('') + '</table></div>';
 }
 function empRange(n){ empDays = n; renderEmp(); }
@@ -7232,7 +7235,7 @@ function renderEmp(){
     cell(s.worked ? one(s.stops / s.worked) : '&ndash;', 'stops a day') +
     cell(s.pace ? one(s.pace) + delta(s.pace, prev && prev.pace, true) : '&ndash;', 'minutes a stop (median)') +
     cell(one(s.min / 60), 'hours in the yards') +
-    cell(s.out ? one(s.out / 60) : '&ndash;', 'planned route hours*') +
+    cell(s.act ? one(s.act / 60) : '&ndash;', 'hours, first stop to last') +
     cell(money(s.rev) + delta(s.rev, prev && prev.rev), 'serviced') +
     cell(s.perHour ? money(s.perHour) : '&ndash;', 'an hour ' + s.hrsKind) +
     cell(s.miles ? Math.round(s.miles).toLocaleString() : '&ndash;', 'planned route distance*' + (s.miles && s.stops ? ' &middot; ' + one(s.miles / s.stops) + ' a stop' : '')) +
@@ -7243,9 +7246,9 @@ function renderEmp(){
   h += '<h4>Skips: ' + s.skipped + (s.stops + s.skipped ? ' <span style="font-weight:400;color:#707070;">(' + skipPct + '% of visits)</span>' : '') + '</h4>' +
     (s.skipped ? Object.keys(s.why).sort(function(a, b){ return s.why[b] - s.why[a]; }).map(function(k){ return '<div class="er"><span>' + esc(k) + '</span><strong>' + s.why[k] + '</strong></div>'; }).join('') : '<div style="font-size:12.5px;color:#707070;">None.</div>');
   var dk = Object.keys(s.days).filter(function(k){ return s.days[k].stops > 0; }).sort().reverse().slice(0, 10);
-  if (dk.length) h += '<h4>Day by day' + (dk.length < s.worked ? ' <span style="font-weight:400;color:#707070;">(latest ' + dk.length + ')</span>' : '') + '</h4>' + dk.map(function(k){ var x = s.days[k], dd = new Date(k + 'T12:00:00'); return '<div class="er"><span>' + esc(dd.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })) + '</span><span><strong>' + x.stops + ' stops</strong>' + (x.out ? ' &middot; ' + one(x.out / 60) + ' h planned' : (x.min ? ' &middot; ' + one(x.min / 60) + ' h in yards' : '')) + (x.miles ? ' &middot; ' + Math.round(x.miles) + ' planned' : '') + '</span></div>'; }).join('');
+  if (dk.length) h += '<h4>Day by day' + (dk.length < s.worked ? ' <span style="font-weight:400;color:#707070;">(latest ' + dk.length + ')</span>' : '') + '</h4>' + dk.map(function(k){ var x = s.days[k], dd = new Date(k + 'T12:00:00'); return '<div class="er"><span>' + esc(dd.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })) + '</span><span><strong>' + x.stops + ' stops</strong>' + (x.act ? ' &middot; ' + one(x.act / 60) + ' h first to last' : (x.min ? ' &middot; ' + one(x.min / 60) + ' h in yards' : '')) + (x.miles ? ' &middot; ' + Math.round(x.miles) + ' planned' : '') + '</span></div>'; }).join('');
   h += empMonths();
-  h += '<div style="font-size:11px;color:#707070;margin-top:10px;line-height:1.5;">Stops, minutes, dollars and skips are what was actually done, from Sweep&amp;Go&rsquo;s visits report. *Route hours and distance are Sweep&amp;Go&rsquo;s plan for the day&rsquo;s route (its drive estimate plus a set time per stop), not a record of what was driven, and the distance may be in kilometres. A stop with no start and end time counts as a stop but not toward minutes.</div>';
+  h += '<div style="font-size:11px;color:#707070;margin-top:10px;line-height:1.5;">Stops, minutes, dollars and skips are what was actually done, from Sweep&amp;Go&rsquo;s visits report. Hours and dollars an hour run from the first stop&rsquo;s start to the last stop&rsquo;s end, so the drive out and home is not in them. *Route distance is Sweep&amp;Go&rsquo;s plan for the day&rsquo;s route, not a record of what was driven, and may be in kilometres. A stop with no start and end time counts as a stop but not toward minutes.</div>';
   box.innerHTML = h;
 }
 function settleRedraw(){ if (!activeSettled()) return; var a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return; try { render(); } catch (e) {} }
