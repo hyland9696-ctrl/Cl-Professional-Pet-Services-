@@ -113,6 +113,7 @@ const msCalls = [], logs = [], triggers = [], sleeps = [], photoFetches = [];
 const MS = { MS_TENANT:'ten-1', MS_CLIENT:'cli-1', MS_SECRET:'sec-1', MAIL_FROM:'info@clpropetservices.com' };
 /* what went out through Microsoft, as the customer sees it */
 const sentMs = () => msCalls.filter(c => c.body && c.body.message).map(c => ({ to: c.body.message.toRecipients[0].emailAddress.address, subject: c.body.message.subject, body: c.body.message.body.content, replyTo: c.body.message.replyTo[0].emailAddress.address }));
+let reportLimited = false;   // Sweep&Go answering the visits report with "slow down, come back in ten minutes"
 let throttle = 0;   // how many times in a row Sweep&Go answers 429
 let googleReviews = 40;   // what Google says the review count is
 function fakeFetch(url, opts){
@@ -142,6 +143,7 @@ function fakeFetch(url, opts){
     { first_name:'Dana', last_name:'Deo', date: d(15), status_name:'completed', start_time: d(15) + ' 10:00:00', end_time: d(15) + ' 10:10:00', assigned_to_name:'Jesse Duncan', duration:'10:00' } ] }) };
   if (url.indexOf('jobs_for_date?date=' + d(15)) > 0) return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ data: [ { full_name:'New Nancy', image_for_client:'https://img.sweepandgo.test/nancy-1.jpg' }, { full_name:'Dana Deo', image_for_client:'https://img.sweepandgo.test/dana.jpg' } ] }) };
   if (/img\.sweepandgo\.test\//.test(url)) { photoFetches.push(url); return { getResponseCode: () => 200, getBlob: () => ({ getBytes: () => [255, 216, 255, 224], getContentType: () => 'image/jpeg' }) }; }
+  if (reportLimited && /completed_jobs_report/.test(url)) return { getResponseCode: () => 429, getAllHeaders: () => ({ 'Retry-After': '600' }), getContentText: () => '{"message":"Too Many Attempts."}' };
   if (throttle > 0 && /openapi\.sweepandgo\.com/.test(url)) { throttle--; return { getResponseCode: () => 429, getAllHeaders: () => ({ 'Retry-After': '7' }), getContentText: () => '{"message":"Too Many Attempts."}' }; }
   const p = url.replace('https://openapi.sweepandgo.com', '').replace(/([?&])(page|length)=\d+/g, '$1').replace(/[?&]+$/, '').replace(/\?&/, '?').replace(/&&/g, '&');
   const key = Object.keys(API).find(k => p === k || p.startsWith(k + '?') || p.startsWith(k + '&') || (k.indexOf('?') > 0 && p.startsWith(k)));
@@ -258,7 +260,7 @@ function build(leadRows){
   ok('on the next sync Pete\'s $15 record is read against his $65 monthly invoice: $15 x 4.33 is $65, so the price is $65/mo', pete2 && pete2[HEADERS.indexOf('price')] === '$65/mo', pete2 && pete2[HEADERS.indexOf('price')]);
   ok('Dana\'s price, which matches her invoice, stays', sheets.leads.rows.filter(r => r[0] === 'p6363750001').pop()[HEADERS.indexOf('price')] === '$151/mo (includes $60 deodorize)');
   const jobs = F.sgJobs_();
-  { const win = calls.filter(u => /completed_jobs_report/.test(u)).map(u => u.match(/date_from=([\d-]+)&date_to=([\d-]+)/)).filter(Boolean).map(m => [m[1], m[2], (new Date(m[2]) - new Date(m[1])) / 864e5 + 1]);
+  { const win = calls.filter(u => /completed_jobs_report/.test(u)).map(u => u.match(/date_from=([\d-]+)&date_to=([\d-]+)/)).filter(Boolean).map(m => [m[1], m[2], (new Date(m[2]) - new Date(m[1])) / 864e5 + 1]).sort((a, b) => a[0] < b[0] ? -1 : 1);
     ok('the 45 days of visits are asked for in windows of 31 days or fewer, end to end with no gap (Sweep&Go refuses more than 31 at once)', win.length >= 2 && win.every(w => w[2] <= 31) && win[0][0] === d(45) && win[win.length - 1][1] === d(0) && win.every((w, i) => !i || new Date(w[0]) - new Date(win[i - 1][1]) === 864e5), JSON.stringify(win)); }
   { const bt = jobs.byTech || {}, jk = Object.keys(bt).filter(n => /^Jesse/.test(n))[0], j = jk && bt[jk];
     ok('each tech gets their own visits (date, minutes, dogs, price), skips and route days, with no customer name in any of it', !!j && j.v.some(v => v[0] === d(1) && v[1] === 12 && v[2] === '2' && v[3] === 35) && Object.keys(j.r).length >= 1 && j.r[Object.keys(j.r)[0]][0] === 61.5 && !/Dana|Kelly|Nancy/.test(JSON.stringify(bt)), JSON.stringify(bt).slice(0, 400)); }
@@ -273,10 +275,17 @@ function build(leadRows){
     const saved = API['/api/v2/report/completed_jobs_report']; throttle = 0;
     API['/api/v2/report/completed_jobs_report'] = { job_list: saved.job_list.concat([{ first_name:'Ancient', last_name:'Andy', zip:'63376', status_name:'completed', start_time: d(400) + ' 09:00:00', end_time: d(400) + ' 09:20:00', service_plan_name:'1d-1xW', date: d(400), price:'30.00', duration:'20:00', assigned_to_name:'Jesse Duncan' }]) };
     let runs = 0, last; calls.length = 0;
-    do { triggers.length = 0; last = F.sgJobsBackfill(); runs++; } while (!last.done && runs < 12);
+    // Sweep&Go saying "slow down" is not an empty month: nothing is counted, nothing is marked done, and it comes back later
+    reportLimited = true; sleeps.length = 0; triggers.length = 0;
+    const lim = F.sgJobsBackfill();
+    ok('a rate limit on the report stops the run at once, without sleeping through it, and books another try', lim.ok && !lim.done && /429/.test(lim.limited || '') && lim.rows === 0 && !sleeps.some(ms => [15000, 30000, 60000, 90000].includes(ms)) && triggers.includes('sgJobsBackfill'), JSON.stringify(lim) + ' sleeps ' + sleeps.join());
+    const kept = rowsNow().length, sBefore = F.sgSync(false);
+    ok('a sync that meets the same rate limit still finishes: customers done, the visits on file kept, and the reason on the status line', sBefore.ok && !!sBefore.finished && sBefore.clients > 0 && sBefore.errors.some(e => /^jobs: .*429/.test(e)) && rowsNow().length === kept, JSON.stringify(sBefore.errors));
+    reportLimited = false; calls.length = 0;
+    do { triggers.length = 0; last = F.sgJobsBackfill(); runs++; } while (!last.done && runs < 40);
     const win = calls.filter(u => /completed_jobs_report/.test(u)).map(u => u.match(/date_from=([\d-]+)&date_to=([\d-]+)/));
     ok('the backfill walks back a 31-day window at a time from the oldest day on file and brings in a visit from 400 days ago', rowsNow().some(r => r[1] === 'Ancient Andy' && r[0] === d(400)) && win.every(m => (new Date(m[2]) - new Date(m[1])) / 864e5 + 1 <= 31) && win[0][2] === d(121), JSON.stringify(win.slice(0, 2)));
-    ok('it stops by itself after twelve empty windows in a row (a year of nothing), in a few runs, and marks itself done', last.done === true && runs >= 2 && runs < 12 && !triggers.includes('sgJobsBackfill'), runs + ' runs');
+    ok('it stops by itself after twelve empty windows in a row (a year of nothing), in a few runs, and marks itself done', last.done === true && runs >= 2 && runs < 40 && !triggers.includes('sgJobsBackfill'), runs + ' runs');
     ok('the sheet stays in date order with nothing doubled', rowsNow().every((r, i, a) => !i || a[i - 1][0] <= r[0]) && rowsNow().filter(r => r[1] === 'Old Olive').length === 1);
     calls.length = 0; triggers.length = 0;
     ok('once done it never asks again, and later syncs book no more runs', F.sgJobsBackfill().done === true && calls.length === 0 && (F.sgSync(false), !triggers.includes('sgJobsBackfill')));

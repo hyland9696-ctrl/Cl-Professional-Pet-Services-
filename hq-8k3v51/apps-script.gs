@@ -847,14 +847,22 @@ function sgFetch_(path, method, payload) {
   // "Too Many Attempts". Pace the calls to stay under it, and if one still
   // comes back 429, wait and ask again rather than fail the run.
   var now = Date.now(); while (SG_CALLS.length && SG_CALLS[0] < now - 60000) SG_CALLS.shift();
-  if (SG_CALLS.length >= SG_PER_MIN) { var hold = SG_CALLS[0] + 60000 - now; if (hold > 0) Utilities.sleep(hold); SG_CALLS.shift(); }
+  // Google stops any run at six minutes, and a stopped run saves nothing and
+  // leaves the lock held. A run with a deadline gives up on a call it has no
+  // time left to wait for, so the rest of the run still finishes and says so.
+  var left = function() { return SG_DEADLINE ? SG_DEADLINE - Date.now() : 1e12; };
+  if (left() <= 0) throw new Error('out of time before ' + path.split('?')[0]);
+  if (SG_CALLS.length >= SG_PER_MIN) { var hold = SG_CALLS[0] + 60000 - now; if (hold > left()) throw new Error('out of time before ' + path.split('?')[0]); if (hold > 0) Utilities.sleep(hold); SG_CALLS.shift(); }
   SG_CALLS.push(Date.now());
   var waits = [15, 30, 60], r, code;
   for (var i = 0; ; i++) {
     r = UrlFetchApp.fetch(SG_BASE + path, opts); code = r.getResponseCode();
     if (code !== 429 || i >= waits.length) break;
     var after = 0; try { after = parseInt((r.getAllHeaders() || {})['Retry-After'], 10) || 0; } catch (e) {}
-    Utilities.sleep(Math.min(Math.max(after, waits[i]), 90) * 1000);
+    var wait = Math.min(Math.max(after, waits[i]), 90) * 1000;
+    // told to wait longer than a run can, or longer than this run has left: say so now instead of sleeping
+    if (after > 120 || wait > left() - 5000) throw new Error('Sweep&Go 429 (rate limit' + (after ? ', asks for ' + after + 's' : '') + ') on ' + path.split('?')[0]);
+    Utilities.sleep(wait);
   }
   if (code >= 400) throw new Error('Sweep&Go ' + code + ' on ' + path + ': ' + r.getContentText().slice(0, 120));
   return JSON.parse(r.getContentText() || '{}');
@@ -863,6 +871,7 @@ function sgFetch_(path, method, payload) {
    and {invoices|payments|subscriptions: {data, last_page}}. Sweep&Go allows
    at most 50 a page (it answers 422 to more). */
 var SG_PAGE = 50;
+var SG_DEADLINE = 0;   // when this run must stop waiting on Sweep&Go (ms); 0 = no limit
 var SG_PER_MIN = 40, SG_CALLS = [];   // calls this run has made, newest last; the pace keeps under Sweep&Go's limit
 function sgAll_(path, key, maxPages) { return sgAllUntil_(path, key, null, maxPages); }
 /* The same, stopping early once a whole page is older than we need (the
@@ -953,6 +962,7 @@ function sgPreview() {
 }
 function sgSync(dry) {
   var lock = LockService.getScriptLock(); if (!lock.tryLock(5000)) return { ok:false, error:'busy' };
+  SG_DEADLINE = Date.now() + 270 * 1000;   // four and a half of Google's six minutes
   var summary = { ok:true, dry: !!dry, started: new Date().toISOString(), clients: 0, added: 0, updated: 0, skippedNeverStarted: 0, noSubscription: [], subs: 0, pinned: 0, invoices: 0, payments: 0, routes: 0, errors: [], addedNames: [], updatedNames: [] };
   try {
     var sh = sheet_(), data = sh.getDataRange().getValues();
@@ -1413,36 +1423,47 @@ function jobsUpsert_(rows, from, to) {
 }
 function sgPullJobs_(dry) {
   var to = new Date().toISOString().slice(0, 10), from = new Date(Date.now() - JOBS_DAYS * 86400000).toISOString().slice(0, 10);
-  var rows = jobRows_(sgJobsRange_(from, to));
-  if (dry) return rows.length;
-  jobsUpsert_(rows, from, to);
+  // newest window first and each one saved as it arrives, so a slow or
+  // refused second window still leaves this month's visits up to date
+  var b = to, total = 0, err = null, guard = 0;
+  while (b >= from && guard++ < 6) {
+    var a = dayShift_(b, -(SG_JOBS_MAX_DAYS - 1)); if (a < from) a = from;
+    var list; try { list = sgFetch_('/api/v2/report/completed_jobs_report?date_from=' + a + '&date_to=' + b).job_list || []; } catch (e) { err = e; break; }
+    var rows = jobRows_(list); total += rows.length;
+    if (!dry) jobsUpsert_(rows, a, b);
+    b = dayShift_(a, -1);
+  }
+  if (err) throw new Error((total ? total + ' visits kept, then ' : '') + err.message);
   // and the years before, in runs of their own until Sweep&Go has nothing older
-  try { if (!PropertiesService.getScriptProperties().getProperty('JOBS_BACK_DONE')) sgScheduleJobsBackfill_(); } catch (e) {}
-  return rows.length;
+  if (!dry) { try { if (!PropertiesService.getScriptProperties().getProperty('JOBS_BACK_DONE')) sgScheduleJobsBackfill_(); } catch (e2) {} }
+  return total;
 }
-/* Everything Sweep&Go still holds from before the sheet's oldest day, six
-   31-day windows a run. It stops by itself once twelve windows in a row come
+/* Everything Sweep&Go still holds from before the sheet's oldest day, two
+   31-day windows a run, a few minutes apart. It stops by itself once twelve windows in a row come
    back empty (a year with no visits: before the business was on
    Sweep&Go) and never runs again after that. */
-var JOBS_BACK_STOP = '2015-01-01', JOBS_BACK_EMPTY_STOP = 12, JOBS_BACK_PER_RUN = 6;
-function sgScheduleJobsBackfill_() {
+var JOBS_BACK_STOP = '2015-01-01', JOBS_BACK_EMPTY_STOP = 12, JOBS_BACK_PER_RUN = 2;
+function sgScheduleJobsBackfill_(minutes) {
   ScriptApp.getProjectTriggers().forEach(function(t) { if (t.getHandlerFunction() === 'sgJobsBackfill') ScriptApp.deleteTrigger(t); });
-  ScriptApp.newTrigger('sgJobsBackfill').timeBased().after(90 * 1000).create();
+  ScriptApp.newTrigger('sgJobsBackfill').timeBased().after((minutes || 3) * 60 * 1000).create();
 }
 function sgJobsBackfill() {
   try { ScriptApp.getProjectTriggers().forEach(function(t) { if (t.getHandlerFunction() === 'sgJobsBackfill') ScriptApp.deleteTrigger(t); }); } catch (e0) {}
   var props = PropertiesService.getScriptProperties(); if (props.getProperty('JOBS_BACK_DONE')) return { ok:true, done:true };
   var lock = LockService.getScriptLock(); if (!lock.tryLock(30000)) return { ok:false, error:'busy' };
+  SG_DEADLINE = Date.now() + 150 * 1000;   // short runs: the lock is free again for a sync within a few minutes
   try {
-    var sh = jobsSheet_(), oldest = '';
+    var sh = jobsSheet_(), oldest = '', limited = '';
     if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().forEach(function(r) { var v = r[0], d = (v instanceof Date ? v.toISOString() : String(v || '')).slice(0, 10); if (/^\d{4}-\d\d-\d\d$/.test(d) && (!oldest || d < oldest)) oldest = d; });
     var reached = String(props.getProperty('JOBS_BACK_TO') || ''), edge = oldest || new Date().toISOString().slice(0, 10);
     if (/^\d{4}-\d\d-\d\d$/.test(reached) && reached < edge) edge = reached;
     var start = edge, empties = parseInt(props.getProperty('JOBS_BACK_EMPTY'), 10) || 0, rows = [], n = 0;
     while (n < JOBS_BACK_PER_RUN && empties < JOBS_BACK_EMPTY_STOP && edge > JOBS_BACK_STOP) {
       var to = dayShift_(edge, -1), from = dayShift_(to, -(SG_JOBS_MAX_DAYS - 1)), list = [];
-      // a window Sweep&Go refuses counts as an empty one, so a hard limit on how far back it goes ends the run instead of looping
-      try { list = sgFetch_('/api/v2/report/completed_jobs_report?date_from=' + from + '&date_to=' + to).job_list || []; } catch (e) { list = []; }
+      // a window Sweep&Go refuses outright (too old) counts as an empty one, so a hard limit on how far back it goes ends the
+      // pull instead of looping; "slow down" or out of time is neither empty nor the end: stop here and come back later
+      try { list = sgFetch_('/api/v2/report/completed_jobs_report?date_from=' + from + '&date_to=' + to).job_list || []; }
+      catch (e) { if (/ 429 |out of time/.test(String(e && e.message))) { limited = String(e.message); break; } list = []; }
       if (list.length) { rows = rows.concat(jobRows_(list)); empties = 0; } else empties++;
       edge = from; n++;
     }
@@ -1450,9 +1471,9 @@ function sgJobsBackfill() {
     var done = empties >= JOBS_BACK_EMPTY_STOP || edge <= JOBS_BACK_STOP;
     props.setProperty('JOBS_BACK_TO', edge); props.setProperty('JOBS_BACK_EMPTY', String(empties));
     if (done) props.setProperty('JOBS_BACK_DONE', new Date().toISOString().slice(0, 10));
-    else { try { sgScheduleJobsBackfill_(); } catch (e2) {} }
-    Logger.log('Visits backfill: ' + rows.length + ' visits, back to ' + edge + (done ? ', done' : ', more in a minute'));
-    return { ok:true, rows: rows.length, to: edge, done: done };
+    else { try { sgScheduleJobsBackfill_(limited ? 20 : 3); } catch (e2) {} }
+    Logger.log('Visits backfill: ' + rows.length + ' visits, back to ' + edge + (done ? ', done' : limited ? ', Sweep&Go said slow down (' + limited + '), again in 20 minutes' : ', more in a few minutes'));
+    return { ok:true, rows: rows.length, to: edge, done: done, limited: limited || undefined };
   } finally { try { lock.releaseLock(); } catch (e3) {} }
 }
 function median_(a) { if (!a.length) return 0; var s = a.slice().sort(function(x, y) { return x - y; }); var m = Math.floor(s.length / 2); return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }
