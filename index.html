@@ -378,7 +378,7 @@
   </style>
   <script src="/pricing.js?v=2546a7d2"></script>
   <script defer src="/contact-check.js?v=b4a5b7a1"></script>
-  <script src="/lead-source.js?v=800e510f"></script>
+  <script src="/lead-source.js?v=9d546e78"></script>
   <script defer src="/reviews.js?v=0d1bf809"></script>
   <script defer src="/meta-pixel.js?v=38fe5a84"></script>
   <script defer src="/google-ads.js?v=f411da2e"></script>
@@ -1110,6 +1110,7 @@
   function crmView(page){
     if (!CRM_ENDPOINT) return;
     if (typeof clppsIsTeam === 'function' && clppsIsTeam()) return;   // a team phone is not a visitor
+    if (typeof clppsOwnSiteArrival === 'function' && clppsOwnSiteArrival()) return;   // already counted where they landed
     try {
       var key = 'v_' + page;
       if (sessionStorage.getItem(key)) return;

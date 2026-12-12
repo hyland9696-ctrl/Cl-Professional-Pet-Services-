@@ -95,6 +95,19 @@ function clppsSignSource(code){
   return hit ? CLPPS_SIGN_LABEL + ' (' + hit.city + ')' : '';
 }
 
+/* Corey: "It's counting some traffic from our own site still." A visit that
+   is new to this browser yet arrived from a link on our own site is not a
+   new visitor: it is somebody already counted whose browser keeps nothing
+   between pages (a private window, a link checker opening six tabs in one
+   second). Their landing page was counted; these are not counted again. */
+function clppsOwnSiteArrival(){
+  try {
+    clppsLeadSource();
+    var m = String(clppsSourceHow || '').match(/^ref:(.+)$/); if (!m) return false;
+    return m[1].indexOf('clpropetservices') >= 0 || m[1] === String(location.hostname).replace(/^www\./, '');
+  } catch (e) { return false; }
+}
+
 /* Where did this visit come from? Cached for the whole browser session,
    so the answer does not change when they click through to another page. */
 function clppsLeadSource(){

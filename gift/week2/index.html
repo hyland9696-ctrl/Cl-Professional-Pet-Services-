@@ -13,7 +13,7 @@
 <meta property="og:image" content="https://www.clpropetservices.com/email/gift-week2.jpg">
 <link rel="icon" type="image/png" href="/images/logo.png">
 <script defer src="/pricing.js?v=2546a7d2"></script>
-<script defer src="/lead-source.js?v=800e510f"></script>
+<script defer src="/lead-source.js?v=9d546e78"></script>
 <script defer src="/meta-pixel.js?v=38fe5a84"></script>
 <script defer src="/google-ads.js?v=f411da2e"></script>
 <style>
@@ -343,6 +343,7 @@ function gSend(){
 function gView(){
   try {
     if (typeof clppsIsTeam === 'function' && clppsIsTeam()) return;
+    if (typeof clppsOwnSiteArrival === 'function' && clppsOwnSiteArrival()) return;
     var page = 'gift-' + ((location.pathname.match(/\/gift\/([a-z0-9-]+)\/?/) || [])[1] || CURRENT);
     if (sessionStorage.getItem('v_' + page)) return; sessionStorage.setItem('v_' + page, '1');
     var src = typeof clppsLeadSource === 'function' ? clppsLeadSource() : '', em = typeof clppsLeadEm === 'function' ? clppsLeadEm() : '';

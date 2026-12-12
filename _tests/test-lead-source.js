@@ -133,6 +133,28 @@ for (const [name, o, src, how] of [
     ok(url + ': and says why (' + want.how + ')', v && v.notes === want.how, v && v.notes);
     await ctx.close();
   }
+  // Corey: "It's counting some traffic from our own site still." A browser that keeps nothing between pages
+  // (a private window, a link checker) arrives on each page as if new, with our own site as the referrer.
+  for (const url of ['/', '/st-peters/', '/gift/week2/']){
+    const ctx = await b.newContext({ viewport:{ width:390, height:844 } });
+    const p = await ctx.newPage();
+    const posts = [];
+    stubNetwork(p, { posts });
+    await p.goto(ORIGIN + url, { referer: ORIGIN + '/service-areas/' }); await p.waitForTimeout(700);
+    ok(url + ': a first sighting that came from a link on our own site is not counted as a new visit', !posts.some(l => l && l.type === 'VIEW'), JSON.stringify(posts.filter(l => l && l.type === 'VIEW')));
+    await ctx.close();
+  }
+  {
+    const ctx = await b.newContext({ viewport:{ width:390, height:844 } });
+    const p = await ctx.newPage();
+    const posts = [];
+    stubNetwork(p, { posts });
+    await p.goto(ORIGIN + '/?fbclid=IwAR9test'); await p.waitForTimeout(600);
+    await p.goto(ORIGIN + '/st-peters/', { referer: ORIGIN + '/' }); await p.waitForTimeout(700);
+    const vs = posts.filter(l => l && l.type === 'VIEW');
+    ok('a normal visitor moving on to a second page is still counted on both, as the same visit from the ad', vs.length === 2 && vs[1].name === 'city-st-peters' && vs[1].service === 'Meta Ads' && vs[0].yard === vs[1].yard, JSON.stringify(vs.map(v => v.name + '/' + v.service)));
+    await ctx.close();
+  }
   // a yard sign scan in a town that has its own page lands on that page,
   // still tagged as the sign: the printed QR cannot change, the target can
   for (const [code, slug, city] of [['lsl', 'lake-st-louis', 'Lake St. Louis'], ['wld', 'wildwood', 'Wildwood'], ['stp', 'st-peters', 'St. Peters']]){

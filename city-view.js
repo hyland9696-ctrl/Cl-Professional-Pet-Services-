@@ -4,6 +4,7 @@
 (function(){
   try {
     if (typeof clppsIsTeam === 'function' && clppsIsTeam()) return;   // a team phone is not a visitor
+    if (typeof clppsOwnSiteArrival === 'function' && clppsOwnSiteArrival()) return;   // already counted where they landed
     var slug = location.pathname.replace(/^\/+|\/+$/g, '').split('/')[0] || 'home';
     var pg = 'city-' + slug;
     if (clppsStore('v_' + pg)) return;          // once per session per page
