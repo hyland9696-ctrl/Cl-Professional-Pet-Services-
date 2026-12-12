@@ -74,6 +74,23 @@ for (const u of inSitemap){
 }
 
 // the home page specifically
+/* robots.txt: who may crawl. Corey wants the AI crawlers that collect pages
+   for training kept out, "so they can't gain info or ideas from us", without
+   losing search engines, AI search answers or the ad checkers. */
+{
+  const robots = fs.readFileSync(path.join(ROOT, 'robots.txt'), 'utf8');
+  // the groups: each run of User-agent lines and the rules under it
+  const groups = []; let cur = null;
+  robots.split(/\r?\n/).forEach(line => { const m = line.replace(/#.*/, '').trim().match(/^(user-agent|allow|disallow)\s*:\s*(.*)$/i); if (!m) return;
+    if (/user-agent/i.test(m[1])) { if (!cur || cur.rules.length) { cur = { agents: [], rules: [] }; groups.push(cur); } cur.agents.push(m[2].toLowerCase()); } else if (cur) cur.rules.push([m[1].toLowerCase(), m[2]]); });
+  const blocked = bot => { const g = groups.find(x => x.agents.includes(bot.toLowerCase())) || groups.find(x => x.agents.includes('*')); return !!g && g.rules.some(r => r[0] === 'disallow' && r[1] === '/'); };
+  const out = ['GPTBot', 'ClaudeBot', 'Google-Extended', 'Applebot-Extended', 'CCBot', 'Bytespider', 'meta-externalagent'];
+  const keep = ['Googlebot', 'Bingbot', 'AdsBot-Google', 'facebookexternalhit', 'OAI-SearchBot', 'ChatGPT-User', 'Claude-SearchBot', 'Claude-User', 'PerplexityBot', 'Applebot', 'SomeOrdinaryBrowser'];
+  ok('robots.txt turns away the AI crawlers that collect pages for training', out.every(blocked), out.filter(b => !blocked(b)).join(','));
+  ok('and still welcomes search engines, AI search and on-request fetchers, and the Google and Meta ad checkers', !keep.some(blocked), keep.filter(blocked).join(','));
+  ok('it names no private path (the file is public, so naming one would advertise it) and still points at the sitemap', !/hq-|account|brand|\/q\//.test(robots) && /Sitemap: https:\/\/www\.clpropetservices\.com\/sitemap\.xml/.test(robots));
+}
+
 const home = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 const homeH1 = (home.match(/<h1[^>]*>([\s\S]*?)<\/h1>/) || [, ''])[1].replace(/<[^>]+>/g, '').replace(/&nbsp;|&amp;/g, m => m === '&amp;' ? '&' : ' ');
 ok('home H1 says what we do and where', /Pet Waste Removal/.test(homeH1) && /St\.\s*Peters/.test(homeH1), homeH1);
