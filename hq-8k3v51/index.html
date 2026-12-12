@@ -848,7 +848,7 @@ function numbersOpen(){
    that was already live looked as if it had not worked. BUILD is stamped
    into this file and into version.json by tools/stamp-assets.py; when the
    two differ, a bar across the top offers the reload. */
-var BUILD = '605f8e19';
+var BUILD = 'feb38643';
 function checkBuild(){
   try {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; })
@@ -7199,6 +7199,8 @@ function activeSettled(){ return !!(billing && billing.last && jobsData); }
    Each competitor is one setting row (comp_<id>), so both owner phones see
    the same list. The shopper's own details stay on this phone only. */
 var COMP_SEED = [   // found by a web search in December 2026, as a start; remove or add freely
+  { id: 'scoopthelou', name: 'Scoop The Lou', url: 'https://offers.scoopthelou.com/', notes: 'Added by Jesse, Dec 2026.' },
+  { id: 'littlestinkers', name: 'Little Stinkers of MO', url: 'https://www.littlestinkersofmo.com/', notes: 'Added by Jesse, Dec 2026.' },
   { id: 'poop911', name: 'POOP 911', url: 'https://www.poop911.com/locations/saint-peters-mo-pet-waste-removal', notes: 'National franchise with St. Louis / St. Charles branches. Advertises weekly "from $15.95" and a free first cleanup.' },
   { id: 'doodycalls', name: 'DoodyCalls', url: 'https://doodycalls.com/st-louis', notes: 'National franchise, St. Louis branch.' },
   { id: 'tidytails', name: 'Tidy Tails', url: 'https://tidytails-website.pages.dev/', notes: 'Local. Its own pages advertise $70/mo weekly in St. Charles County (other pages differ).' },

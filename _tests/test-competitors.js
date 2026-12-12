@@ -29,7 +29,7 @@ const { ok, done } = reporter();
 
   ok('a Competitors button sits with the other tools, for the owner login', await p.isVisible('#compBtn'));
   await p.click('#compBtn'); await p.waitForTimeout(300);
-  ok('it opens a starting list of local companies with their sites to open', (await p.$$('#compPanel .cc')).length >= 9 && /Tidy Tails/.test(await txt('#compPanel')) && (await p.$$eval('#compPanel .cc a[target=_blank]', a => a.every(x => /^https:\/\//.test(x.href) && x.rel.includes('noopener')))));
+  ok('it opens a starting list of local companies with their sites to open', (await p.$$('#compPanel .cc')).length >= 11 && /Tidy Tails/.test(await txt('#compPanel')) && /Scoop The Lou/.test(await txt('#compPanel')) && /Little Stinkers of MO/.test(await txt('#compPanel')) && (await p.$$eval('#compPanel .cc a[target=_blank]', a => a.every(x => /^https:\/\//.test(x.href) && x.rel.includes('noopener')))));
   let s = await txt('#cp-score');
   ok('what the other phone logged is counted: 2 asked, 1 answered, 1 silent for over a day', /2 of \d+ asked for a quote/.test(s) && /1 · 1 silent/.test(s), s);
   ok('the one answer took 2 hours and was automatic', /2h 0m typical time to first answer/.test(s) && /100% first answer was automatic \(1 of 1\)/.test(s), s);
