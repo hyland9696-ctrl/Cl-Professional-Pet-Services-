@@ -29,7 +29,7 @@ const { ok, done } = reporter();
 
   ok('a Competitors button sits with the other tools, for the owner login', await p.isVisible('#compBtn'));
   await p.click('#compBtn'); await p.waitForTimeout(300);
-  ok('it opens a starting list of local companies with their sites to open', (await p.$$('#compPanel .cc')).length >= 24 && /Tidy Tails/.test(await txt('#compPanel')) && /Scoop The Lou/.test(await txt('#compPanel')) && /Little Stinkers of MO/.test(await txt('#compPanel')) && (await p.$$eval('#compPanel .cc a[target=_blank]', a => a.every(x => /^https:\/\//.test(x.href) && x.rel.includes('noopener')))));
+  ok('it opens a starting list of local companies with their sites to open', (await p.$$('#compPanel .cc')).length >= 23 && /Tidy Tails/.test(await txt('#compPanel')) && /Scoop The Lou/.test(await txt('#compPanel')) && /Little Stinkers of MO/.test(await txt('#compPanel')) && (await p.$$eval('#compPanel .cc a[target=_blank]', a => a.every(x => /^https:\/\//.test(x.href) && x.rel.includes('noopener')))));
   let s = await txt('#cp-score');
   ok('what the other phone logged is counted: 2 asked, 1 answered, 1 silent for over a day', /2 of \d+ asked for a quote/.test(s) && /1 · 1 silent/.test(s), s);
   ok('the one answer took 2 hours and was automatic', /2h 0m typical time to first answer/.test(s) && /100% first answer was automatic \(1 of 1\)/.test(s), s);
@@ -66,6 +66,14 @@ const { ok, done } = reporter();
   // add and remove
   await p.fill('#cp-name', 'Scoop Dogs STL'); await p.fill('#cp-url', 'scoopdogs.example'); await p.click('#compPanel button:has-text("Add")'); await p.waitForTimeout(300);
   ok('a company you know can be added, with its site', /Scoop Dogs STL/.test(await txt('#compPanel')) && /"url":"https:\/\/scoopdogs\.example"/.test(posts[posts.length - 1].lead.notes));
+  { // "Don't double them up": the same company is one card, however it is typed
+    const before = (await p.$$('#compPanel .cc')).length, n0 = posts.length;
+    for (const [nm, url] of [['scoop the lou', ''], ['Scoop The Lou LLC', 'https://scoopthelou.com/'], ['Different Name', 'www.littlestinkersofmo.com/quote'], ['TIDY TAILS!', '']]){
+      await p.fill('#cp-name', nm); await p.fill('#cp-url', url); await p.click('#compPanel button:has-text("Add")'); await p.waitForTimeout(250); }
+    ok('adding a company already on the list, by name or by website, adds nothing and says so', (await p.$$('#compPanel .cc')).length === before && posts.length === n0, (await p.$$('#compPanel .cc')).length + ' vs ' + before);
+    ok('two saved cards for one company show as one, keeping the one with work on it', await p.evaluate(() => { config['comp_dupe1'] = { value: JSON.stringify({ id:'dupe1', name:'Doggie Doodies LLC', url:'https://doggiedoodies.com/quote', sent: new Date().toISOString() }), created: new Date().toISOString() }; const all = compAll().filter(c => /doggie/i.test(c.name)); delete config['comp_dupe1']; return all.length === 1 && all[0].id === 'dupe1'; }));
+    ok('Super Scoopers and Sooper Scoopers, both of St. Peters, are one card', (await p.evaluate(() => compAll().filter(c => /s[ou]+per scoopers/i.test(c.name)).length)) === 1);
+  }
   p.once('dialog', d => d.accept());
   await p.click('#comp-poofighterz button:has-text("Notes")'); await p.waitForTimeout(200);
   await p.click('#comp-poofighterz button:has-text("Remove")'); await p.waitForTimeout(300);
