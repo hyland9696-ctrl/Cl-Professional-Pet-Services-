@@ -29,12 +29,12 @@ const { ok, done } = reporter();
 
   ok('a Competitors button sits with the other tools, for the owner login', await p.isVisible('#compBtn'));
   await p.click('#compBtn'); await p.waitForTimeout(300);
-  ok('it opens a starting list of local companies with their sites to open', (await p.$$('#compPanel .cc')).length >= 11 && /Tidy Tails/.test(await txt('#compPanel')) && /Scoop The Lou/.test(await txt('#compPanel')) && /Little Stinkers of MO/.test(await txt('#compPanel')) && (await p.$$eval('#compPanel .cc a[target=_blank]', a => a.every(x => /^https:\/\//.test(x.href) && x.rel.includes('noopener')))));
+  ok('it opens a starting list of local companies with their sites to open', (await p.$$('#compPanel .cc')).length >= 24 && /Tidy Tails/.test(await txt('#compPanel')) && /Scoop The Lou/.test(await txt('#compPanel')) && /Little Stinkers of MO/.test(await txt('#compPanel')) && (await p.$$eval('#compPanel .cc a[target=_blank]', a => a.every(x => /^https:\/\//.test(x.href) && x.rel.includes('noopener')))));
   let s = await txt('#cp-score');
   ok('what the other phone logged is counted: 2 asked, 1 answered, 1 silent for over a day', /2 of \d+ asked for a quote/.test(s) && /1 · 1 silent/.test(s), s);
   ok('the one answer took 2 hours and was automatic', /2h 0m typical time to first answer/.test(s) && /100% first answer was automatic \(1 of 1\)/.test(s), s);
   ok('a $20-a-visit quote is compared as a month of weekly service, $87', /\$87 average a month, weekly/.test(s) && /≈ \$87\/mo weekly/.test(await txt('#comp-poop911')), s);
-  ok('the one still waiting says how long, and sorts to the top', /waiting 2\.0 days/.test(await txt('#comp-doodycalls')) && (await p.$eval('#compPanel .cc', e => e.id)) === 'comp-doodycalls');
+  ok('the one still waiting says how long, and sorts to the top', /waiting 2\.0 days/.test(await txt('#comp-doodycalls')) && (await p.$eval('#compPanel .cc', e => e.id)) === 'comp-doodycalls' && (await p.evaluate(() => { const ids = COMP_SEED.map(c => c.id); return new Set(ids).size === ids.length && COMP_SEED.every(c => !c.url || /^https:\/\//.test(c.url)); })));
 
   // the script: typed once, copied into each form, kept on this phone only
   await p.fill('#shop-name', 'Pat Example'); await p.dispatchEvent('#shop-name', 'change');

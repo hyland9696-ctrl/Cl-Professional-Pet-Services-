@@ -848,7 +848,7 @@ function numbersOpen(){
    that was already live looked as if it had not worked. BUILD is stamped
    into this file and into version.json by tools/stamp-assets.py; when the
    two differ, a bar across the top offers the reload. */
-var BUILD = 'feb38643';
+var BUILD = '9c9494f0';
 function checkBuild(){
   try {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; })
@@ -7198,18 +7198,31 @@ function activeSettled(){ return !!(billing && billing.last && jobsData); }
    sent and when they first answered, and adds it up beside our own figures.
    Each competitor is one setting row (comp_<id>), so both owner phones see
    the same list. The shopper's own details stay on this phone only. */
-var COMP_SEED = [   // found by a web search in December 2026, as a start; remove or add freely
-  { id: 'scoopthelou', name: 'Scoop The Lou', url: 'https://offers.scoopthelou.com/', notes: 'Added by Jesse, Dec 2026.' },
-  { id: 'littlestinkers', name: 'Little Stinkers of MO', url: 'https://www.littlestinkersofmo.com/', notes: 'Added by Jesse, Dec 2026.' },
-  { id: 'poop911', name: 'POOP 911', url: 'https://www.poop911.com/locations/saint-peters-mo-pet-waste-removal', notes: 'National franchise with St. Louis / St. Charles branches. Advertises weekly "from $15.95" and a free first cleanup.' },
-  { id: 'doodycalls', name: 'DoodyCalls', url: 'https://doodycalls.com/st-louis', notes: 'National franchise, St. Louis branch.' },
-  { id: 'tidytails', name: 'Tidy Tails', url: 'https://tidytails-website.pages.dev/', notes: 'Local. Its own pages advertise $70/mo weekly in St. Charles County (other pages differ).' },
-  { id: 'superscoopers', name: 'Super Scoopers', url: '', notes: 'St. Peters. No website found by the search; look them up.' },
-  { id: 'sooperscoopers', name: 'Sooper Scoopers', url: '', notes: 'St. Louis area. No website found by the search.' },
-  { id: 'drscoops', name: 'Dr. Scoops', url: '', notes: 'Manchester / St. Louis County. No website found by the search.' },
-  { id: 'poobgone', name: 'Poo-B-Gone', url: '', notes: 'Named in a directory; not checked.' },
-  { id: 'poopypaws', name: 'Poopy Paws', url: '', notes: 'Named in a directory; not checked.' },
-  { id: 'poofighterz', name: 'The Poo Fighterz', url: '', notes: 'Named in a blog list; not checked.' }
+var COMP_SEED = [   // from web searches in December 2026 plus the ones Jesse sent; prices are what each advertises, not checked. Remove or add freely.
+  { id: 'scoopthelou', name: 'Scoop The Lou', url: 'https://offers.scoopthelou.com/', notes: 'St. Louis. Added by Jesse. Main site scoopthelou.com.' },
+  { id: 'littlestinkers', name: 'Little Stinkers of MO', url: 'https://www.littlestinkersofmo.com/', notes: 'Added by Jesse. Based around Moscow Mills; lists O\u2019Fallon, St. Peters, St. Charles, Wright City, Warrenton. Also a bucket drop-off service, $10 a bucket weekly.' },
+  { id: 'tidytails', name: 'Tidy Tails', url: 'https://tidytailsstl.com/', notes: 'Local, Florissant based, claims the whole metro incl. St. Charles County. Advertises $25/week or $70/mo weekly, $45/visit every other week, $100 one-time (its pages disagree).' },
+  { id: 'doggiedoodies', name: 'Doggie Doodies', url: 'https://www.doggiedoodies.com/', notes: 'Local. St. Charles County and St. Louis County, names Lake St. Louis, Eureka, Pacific. Advertises from $18/week for 1 dog on a quarter acre.' },
+  { id: 'no2crew', name: 'No. 2 Crew', url: 'https://www.no2crew.com/', notes: 'Local. Travels at least as far as St. Charles County. Advertises recurring from $19 a visit, plus one-time cleanups.' },
+  { id: 'yuckos', name: 'Yucko\u2019s Pooper Scooper Service', url: 'https://yuckos.com/', notes: 'Fenton based, scooping since 1990. St. Louis city and county, St. Charles city and county. Its Dardenne Prairie page says from $30 a visit, no contracts. Also sells waste stations.' },
+  { id: 'tidyscooper', name: 'Tidy Scooper', url: 'https://tidyscooper.com/', notes: 'Local. St. Louis and St. Charles. Weekly, every other week, one-time; no contracts.' },
+  { id: 'poop2scoop', name: 'Poop 2 Scoop', url: 'https://poop2scoop.com/', notes: 'Local, veteran owned. St. Louis. Also apartments, condos and dog parks.' },
+  { id: 'scoopsoldiers', name: 'Scoop Soldiers', url: 'https://www.scoopsoldiers.com/locations/st-louis', notes: 'National franchise with a St. Louis location. Advertises first service free in eligible ZIPs.' },
+  { id: 'poop911', name: 'POOP 911', url: 'https://www.poop911.com/locations/saint-peters-mo-pet-waste-removal', notes: 'National franchise; pages for St. Peters, St. Charles, O\u2019Fallon, Wentzville, Arnold, Fenton, Washington and the Illinois side. Advertises weekly from $11.95 to $15.95 and a free first cleanup. A competitor\u2019s blog claims it is inactive in Missouri: worth testing.' },
+  { id: 'doodycalls', name: 'DoodyCalls', url: 'https://www.doodycalls.com/st-louis/', notes: 'National franchise, St. Louis page lists Arnold, Ballwin, Chesterfield, Eureka, Fenton, High Ridge. A competitor\u2019s blog claims it has left Missouri: worth testing.' },
+  { id: 'drscoops', name: 'Dr. Scoops Pet Waste Removal', url: 'https://www.petworks.com/listing/dr-scoops-pet-waste-removal-manchester-mo', notes: 'Manchester. West County: Ballwin, Chesterfield, Wildwood, Kirkwood, Creve Coeur. Only a directory listing found.' },
+  { id: 'superscoopers', name: 'Super Scoopers, LLC', url: 'https://www.petworks.com/listing/super-scoopers-llc-pet-waste-removal-services-st-peters-mo', notes: 'St. Peters. St. Louis County, St. Charles County, parts of Lincoln County. Its directory listing is marked paused or closed: check they still operate.' },
+  { id: 'sooperscoopers', name: 'Sooper Scoopers', url: '', notes: 'St. Peters listing, says it serves the St. Louis area. No website found.' },
+  { id: 'poobgone', name: 'Poo-B-Gone', url: 'https://www.petworks.com/listing/poo-b-gone-pet-waste-removal-service-washington-mo', notes: 'Washington, MO. Franklin County: Union, Pacific, St. Clair, Warrenton. Only a directory listing found.' },
+  { id: 'scoopdawgz', name: 'ScoopDawgz', url: '', notes: 'Edwardsville, Illinois. Residential and commercial, opened 2019. No website found.' },
+  { id: 'pennicox', name: 'Penni Cox (solo operator)', url: '', notes: 'St. Peters, listed on PetWorks. St. Charles County incl. O\u2019Fallon.' },
+  { id: 'pooeypet', name: 'Pooey Pet Service', url: '', notes: 'BBB listing. St. Louis city and county. No website found.' },
+  { id: 'poopypaws', name: 'Poopy Paws', url: '', notes: 'On Yelp\u2019s St. Louis list. No website found.' },
+  { id: 'poofighterz', name: 'The Poo Fighterz', url: '', notes: 'On Yelp\u2019s St. Louis list. No website found.' },
+  { id: 'tacticalturd', name: 'Tactical Turd Team', url: '', notes: 'On Yelp\u2019s St. Louis list. No website found.' },
+  { id: 'pooanators', name: 'Pooanators', url: '', notes: 'On Yelp\u2019s St. Louis list. No website found.' },
+  { id: 'pootector', name: 'The Pootector', url: '', notes: 'On Yelp\u2019s St. Louis list. No website found.' },
+  { id: 'doodash', name: 'DooDash', url: '', notes: 'On Yelp\u2019s St. Louis list. No website found.' }
 ];
 var compOpen = false, compEdit = '', shopOpen = null;   // the script box: open until it is filled in, then as left
 function compAll(){
