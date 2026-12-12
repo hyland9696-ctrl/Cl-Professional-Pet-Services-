@@ -89,6 +89,14 @@
   #empPanel .eg .n{font-size:18px;font-weight:800;color:#0F6E56;} #empPanel .eg .l{font-size:10.5px;color:#555;line-height:1.3;}
   #empPanel h4{font-size:12.5px;font-weight:800;margin:12px 0 4px;}
   #empPanel .er{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;padding:4px 0;border-top:1px solid #f1f3f2;}
+  #compPanel input, #compPanel select, #compPanel textarea{padding:8px 9px;border:1px solid #ddd;border-radius:8px;font-size:13px;font-family:inherit;background:#fff;min-height:40px;box-sizing:border-box;max-width:100%;}
+  #compPanel .cc{border:1px solid #E4EBE7;border-radius:12px;padding:10px 12px;margin-top:8px;}
+  #compPanel .cc .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px;font-size:12.5px;}
+  #compPanel .cbtn{background:#fff;border:1.5px solid #0F6E56;color:#0F6E56;border-radius:8px;padding:8px 11px;min-height:40px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;}
+  #compPanel .cbtn.go{background:#188663;color:#fff;border-color:#188663;}
+  #compPanel .eg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0;}
+  #compPanel .eg > div{background:#F3F8F5;border-radius:10px;padding:9px 6px;text-align:center;}
+  #compPanel .eg .n{font-size:17px;font-weight:800;color:#0F6E56;} #compPanel .eg .l{font-size:10.5px;color:#555;line-height:1.3;}
   #toolset{display:none;flex-wrap:wrap;gap:8px;width:100%;} #toolset.open{display:flex;}
   /* the filter chips: one row that slides sideways, not four stacked rows */
   #chips{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding-bottom:2px;}
@@ -292,6 +300,7 @@
       <button class="copybtn" onclick="toggleQR()" id="qrBtn">&#128241; Sign scans</button>
       <button class="copybtn" onclick="openTerritory()">&#128506;&#65039; Territory</button>
       <button class="copybtn owner-only" onclick="toggleTeam()" id="teamBtn">&#128101; Team</button>
+      <button class="copybtn owner-only" onclick="toggleComp()" id="compBtn">&#128373;&#65039; Competitors</button>
       <button class="copybtn" onclick="toggleBlast()" id="blastBtn">&#9993;&#65039; Email</button>
       <button class="copybtn" onclick="toggleImport()" id="importBtn">&#11014;&#65039; Import</button>
       <button class="copybtn" onclick="toggleDeoSeason()" id="deoBtn" title="Deodorize &amp; sanitize is a warm-weather service. Flip this when it drops below 50 or warms back up; the website prices by it.">&#129532; Deodorize season</button>
@@ -305,6 +314,7 @@
       </div>
       </div>
     </div>
+    <div id="compPanel" class="owner-only" style="display:none;background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 5px rgba(0,0,0,0.07);"></div>
     <div id="teamPanel" class="owner-only" style="display:none;background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 5px rgba(0,0,0,0.07);">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><div style="font-weight:800;font-size:15px;">&#128101; Team</div><button onclick="toggleTeam(false)" style="background:none;border:none;color:#707070;font-size:13px;cursor:pointer;font-family:inherit;min-height:40px;">Close</button></div>
       <div id="team-body"></div>
@@ -751,7 +761,7 @@ function needKey(msg){
 }
 /* Everything this phone holds about customers, and the keys. Screen
    preferences (which panels are open, short or full cards) stay. */
-var PRIVATE_STORE = ['clpps_key', 'clpps_leads', 'clpps_stats', 'clpps_billing', 'clpps_jobs', 'clpps_geo', 'clpps_openai_key', 'clpps_openai_model', 'clpps_gpt_key', 'clpps_gpt_model'];
+var PRIVATE_STORE = ['clpps_shop', 'clpps_key', 'clpps_leads', 'clpps_stats', 'clpps_billing', 'clpps_jobs', 'clpps_geo', 'clpps_openai_key', 'clpps_openai_model', 'clpps_gpt_key', 'clpps_gpt_model'];
 function wipePrivate(){
   try { PRIVATE_STORE.forEach(function(k){ localStorage.removeItem(k); }); Object.keys(localStorage).forEach(function(k){ if (/^clpps_(openai|gpt|seen|ask|carry)/.test(k)) localStorage.removeItem(k); }); } catch (e) {}
   leads = []; views = []; qviews = []; waitlist = []; outarea = []; auths = {}; billing = null; jobsData = null;
@@ -838,7 +848,7 @@ function numbersOpen(){
    that was already live looked as if it had not worked. BUILD is stamped
    into this file and into version.json by tools/stamp-assets.py; when the
    two differ, a bar across the top offers the reload. */
-var BUILD = 'e78959ed';
+var BUILD = '605f8e19';
 function checkBuild(){
   try {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; })
@@ -7179,6 +7189,139 @@ function settledActive(n, key){
   return n;
 }
 function activeSettled(){ return !!(billing && billing.last && jobsData); }
+/* ---- Competitors: a mystery-shop log ----
+   Jesse: "test our competitors to see how fast they answer back and what
+   their pricing is and how they answer and to see if it's automatic or
+   not... some way to track all this info... an average of how everyone's
+   pricing is, how much their speed time is." He sends each request himself
+   from a spare email; this keeps the script he types from, stamps when he
+   sent and when they first answered, and adds it up beside our own figures.
+   Each competitor is one setting row (comp_<id>), so both owner phones see
+   the same list. The shopper's own details stay on this phone only. */
+var COMP_SEED = [   // found by a web search in December 2026, as a start; remove or add freely
+  { id: 'poop911', name: 'POOP 911', url: 'https://www.poop911.com/locations/saint-peters-mo-pet-waste-removal', notes: 'National franchise with St. Louis / St. Charles branches. Advertises weekly "from $15.95" and a free first cleanup.' },
+  { id: 'doodycalls', name: 'DoodyCalls', url: 'https://doodycalls.com/st-louis', notes: 'National franchise, St. Louis branch.' },
+  { id: 'tidytails', name: 'Tidy Tails', url: 'https://tidytails-website.pages.dev/', notes: 'Local. Its own pages advertise $70/mo weekly in St. Charles County (other pages differ).' },
+  { id: 'superscoopers', name: 'Super Scoopers', url: '', notes: 'St. Peters. No website found by the search; look them up.' },
+  { id: 'sooperscoopers', name: 'Sooper Scoopers', url: '', notes: 'St. Louis area. No website found by the search.' },
+  { id: 'drscoops', name: 'Dr. Scoops', url: '', notes: 'Manchester / St. Louis County. No website found by the search.' },
+  { id: 'poobgone', name: 'Poo-B-Gone', url: '', notes: 'Named in a directory; not checked.' },
+  { id: 'poopypaws', name: 'Poopy Paws', url: '', notes: 'Named in a directory; not checked.' },
+  { id: 'poofighterz', name: 'The Poo Fighterz', url: '', notes: 'Named in a blog list; not checked.' }
+];
+var compOpen = false, compEdit = '', shopOpen = null;   // the script box: open until it is filled in, then as left
+function compAll(){
+  var by = {}, out = [];
+  COMP_SEED.forEach(function(c){ by[c.id] = Object.assign({}, c); });
+  Object.keys(config).forEach(function(k){ if (k.indexOf('comp_') !== 0) return; var v = null; try { v = JSON.parse(config[k].value); } catch (e) {} if (v && v.id) by[v.id] = v; });
+  Object.keys(by).forEach(function(k){ if (!by[k].gone) out.push(by[k]); });
+  // waiting on an answer first, then not yet sent, then answered
+  var rank = function(c){ return c.sent && !c.reply ? 0 : !c.sent ? 1 : 2; };
+  return out.sort(function(a, b){ return rank(a) - rank(b) || String(a.name).localeCompare(String(b.name)); });
+}
+function compGet(id){ return compAll().filter(function(c){ return c.id === id; })[0] || null; }
+function compSave(c){
+  if (ME.role !== 'owner'){ toast('Only the owner login can change this'); return; }
+  var now = new Date().toISOString(), v = JSON.stringify(c).slice(0, 3800);
+  config['comp_' + c.id] = { value: v, created: now }; saveStatsCache(); renderComp();
+  post({ action: 'lead', lead: { id: 'cfg' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), created: now, type: 'CONFIG', name: 'comp_' + c.id, notes: v, status: 'config', crmnotes: '' } }, 'Saved');
+}
+function compSet(id, k, v){ var c = compGet(id); if (!c) return; c[k] = v; compSave(c); }
+function compStamp(id, k){ var c = compGet(id); if (!c) return; c[k] = new Date().toISOString(); if (k === 'reply' && !c.sent){ toast('Tap "I sent it" first'); return; } compSave(c); }
+function compUndo(id, k){ var c = compGet(id); if (!c) return; delete c[k]; if (k === 'sent'){ delete c.reply; } compSave(c); }
+function compWhen(id, k, val){ var c = compGet(id); if (!c) return; var d = new Date(val); if (isNaN(d)){ toast('That time did not read'); return; } c[k] = d.toISOString(); compSave(c); }
+function compAdd(){
+  var n = (document.getElementById('cp-name') || {}).value || '', u = (document.getElementById('cp-url') || {}).value || '';
+  n = n.trim().slice(0, 60); u = u.trim().slice(0, 200); if (!n){ toast('Type their name'); return; }
+  if (u && !/^https?:\/\//i.test(u)) u = 'https://' + u;
+  compSave({ id: 'c' + Date.now().toString(36), name: n, url: u, notes: '' });
+}
+function compRemove(id){ var c = compGet(id); if (!c || !confirm('Take ' + c.name + ' off the list?')) return; c.gone = 1; compSave(c); }
+function compHours(c){ if (!c.sent || !c.reply) return NaN; return (new Date(c.reply) - new Date(c.sent)) / 3600000; }
+/* Whatever they quoted, as a month of weekly service: a per-visit price is 4.33 visits. */
+function compMonthly(c){ var p = parseFloat(c.price); if (!(p > 0)) return NaN; return c.per === 'visit' || c.per === 'wk' ? p * 4.33 : p; }
+function shopGet(){ try { return JSON.parse(localStorage.getItem('clpps_shop') || '{}') || {}; } catch (e) { return {}; } }
+function shopSet(k, v){ var s = shopGet(); s[k] = String(v).slice(0, 200); try { localStorage.setItem('clpps_shop', JSON.stringify(s)); } catch (e) {} if (k === 'zip' || k === 'dogs') renderComp(); }
+function shopCopy(k){ var v = shopGet()[k] || ''; if (!v){ toast('Nothing typed there yet'); return; } if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(v).then(function(){ toast('Copied'); }); else prompt('Copy this:', v); }
+function toggleComp(force){
+  compOpen = typeof force === 'boolean' ? force : !compOpen;
+  var p = document.getElementById('compPanel'); if (!p) return;
+  p.style.display = compOpen ? 'block' : 'none';
+  if (compOpen){ renderComp(); p.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+}
+function compLocal(iso){ var d = new Date(iso); if (isNaN(d)) return ''; var pad = function(x){ return (x < 10 ? '0' : '') + x; }; return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+function compScore(){
+  var all = compAll(), sent = all.filter(function(c){ return c.sent; }), got = sent.filter(function(c){ return c.reply; });
+  var hrs = got.map(compHours).filter(function(h){ return h >= 0; }), prices = all.map(compMonthly).filter(function(x){ return x > 0; });
+  var silent = sent.filter(function(c){ return !c.reply && Date.now() - new Date(c.sent) > 24 * 3600000; }).length;
+  var judged = got.filter(function(c){ return c.auto === 'auto' || c.auto === 'person'; }), auto = judged.filter(function(c){ return c.auto === 'auto'; }).length;
+  var avg = function(a){ return a.length ? a.reduce(function(x, y){ return x + y; }, 0) / a.length : NaN; };
+  var fees = all.map(function(c){ return parseFloat(c.initial); }).filter(function(x){ return x >= 0; });
+  return { all: all.length, sent: sent.length, got: got.length, silent: silent, med: median(hrs), avg: avg(hrs), fast: hrs.length ? Math.min.apply(null, hrs) : NaN, slow: hrs.length ? Math.max.apply(null, hrs) : NaN,
+    judged: judged.length, auto: auto, prices: prices, pAvg: avg(prices), pLow: prices.length ? Math.min.apply(null, prices) : NaN, pHigh: prices.length ? Math.max.apply(null, prices) : NaN, feeAvg: avg(fees), fees: fees.length };
+}
+function renderComp(){
+  var box = document.getElementById('compPanel'); if (!box || !compOpen) return;
+  var sh = shopGet(), sc = compScore(), ours = null, ourSpeed = null;
+  try { var q = clppsQuote({ zip: String(sh.zip || '').trim(), dogs: parseInt(sh.dogs, 10) || 1, freq: 'weekly', deo: 'none' }); if (q && !q.manual && q.total) ours = q.total; } catch (e) {}
+  try { var sp = speedStats(30); if (sp && sp.contacted) ourSpeed = sp.median; } catch (e) {}
+  var cell = function(n, l){ return '<div><div class="n">' + n + '</div><div class="l">' + l + '</div></div>'; };
+  var h = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><div style="font-weight:800;font-size:15px;">&#128373;&#65039; Competitors</div><button onclick="toggleComp(false)" style="background:none;border:none;color:#707070;font-size:13px;cursor:pointer;font-family:inherit;min-height:40px;">Close</button></div>' +
+    '<div style="font-size:12px;color:#555;line-height:1.5;">Ask each one for a quote yourself, with the same details every time. Tap <strong>I sent it</strong> the moment you send and <strong>They answered</strong> the moment the first reply lands; the rest adds itself up.</div>';
+  // ---- the scoreboard ----
+  h += '<div class="eg" id="cp-score">' +
+    cell(sc.sent + ' of ' + sc.all, 'asked for a quote') +
+    cell(sc.got + (sc.silent ? ' <span style="font-size:11px;color:#b45309;">&middot; ' + sc.silent + ' silent</span>' : ''), 'answered' + (sc.silent ? ' (silent = nothing after a day)' : '')) +
+    cell(isNaN(sc.med) ? '&ndash;' : fmtHours(sc.med), 'typical time to first answer') +
+    cell(isNaN(sc.avg) ? '&ndash;' : fmtHours(sc.avg), 'average' + (isNaN(sc.fast) ? '' : ' &middot; fastest ' + fmtHours(sc.fast))) +
+    cell(sc.judged ? Math.round(sc.auto / sc.judged * 100) + '%' : '&ndash;', 'first answer was automatic' + (sc.judged ? ' (' + sc.auto + ' of ' + sc.judged + ')' : '')) +
+    cell(sc.prices.length ? money(sc.pAvg) : '&ndash;', 'average a month, weekly' + (sc.prices.length > 1 ? ' &middot; ' + money(sc.pLow) + ' to ' + money(sc.pHigh) : '')) +
+    '</div>';
+  h += '<div id="cp-us" style="font-size:12px;color:#2B3A34;background:#F3F8F5;border-radius:10px;padding:8px 11px;line-height:1.5;"><strong>Us, for the same request:</strong> ' +
+    (ours ? money(ours) + '/mo weekly' + (sc.prices.length ? ' (' + (ours > sc.pAvg ? money(ours - sc.pAvg) + ' above' : ours < sc.pAvg ? money(sc.pAvg - ours) + ' below' : 'level with') + ' their average)' : '') : 'type the ZIP and dogs in the script below to see our price') +
+    ' &middot; ' + (ourSpeed != null ? 'our typical first contact this month is ' + fmtHours(ourSpeed) + (isNaN(sc.med) ? '' : ', theirs ' + fmtHours(sc.med)) : 'no speed figure for us yet') +
+    (sc.fees ? ' &middot; their average start-up fee ' + money(sc.feeAvg) + ', ours $' + CLPPS_PRICING.initialClean : '') + '</div>';
+  // ---- the script ----
+  var fld = function(k, label, ph, mode){ return '<div class="row" style="display:flex;gap:6px;align-items:center;margin-top:6px;"><label style="flex:0 0 76px;font-size:12px;color:#555;">' + label + '</label><input id="shop-' + k + '" value="' + esc(sh[k] || '') + '" placeholder="' + esc(ph) + '"' + (mode ? ' inputmode="' + mode + '"' : '') + ' autocomplete="off" onchange="shopSet(\'' + k + '\', this.value)" style="flex:1 1 120px;min-width:0;"><button class="cbtn" onclick="shopCopy(\'' + k + '\')">Copy</button></div>'; };
+  h += '<details id="cp-script" style="margin-top:10px;" ontoggle="shopOpen = this.open"' + ((shopOpen == null ? !sh.name : shopOpen) ? ' open' : '') + '><summary style="font-weight:800;font-size:13px;cursor:pointer;padding:6px 0;">&#128221; The details you give every one of them</summary>' +
+    '<div style="font-size:11.5px;color:#707070;line-height:1.5;">Kept on this phone only; never sent to the script or the sheet. Use the same ones everywhere or the prices cannot be compared. Tap Copy, then paste into their form.</div>' +
+    fld('name', 'Name', 'the name you are using') + fld('email', 'Email', 'the spare email address', 'email') + fld('phone', 'Phone', 'a number you can answer', 'tel') +
+    fld('address', 'Address', 'a real address in their area') + fld('zip', 'ZIP', '63376', 'numeric') + fld('dogs', 'Dogs', '2', 'numeric') + fld('ask', 'What to ask', 'weekly service, 2 dogs, fenced yard, about 1/4 acre') + '</details>';
+  // ---- each competitor ----
+  var all = compAll();
+  h += '<div style="font-weight:800;font-size:13px;margin-top:12px;">The list <span style="font-weight:400;color:#707070;">(' + all.length + ')</span></div>';
+  h += all.map(function(c){
+    var id = esc(c.id), hrs = compHours(c), mo = compMonthly(c), waiting = c.sent && !c.reply ? (Date.now() - new Date(c.sent)) / 3600000 : NaN;
+    var sel = function(k, opts){ return '<select onchange="compSet(\'' + id + '\',\'' + k + '\', this.value)">' + opts.map(function(o){ return '<option value="' + o[0] + '"' + ((c[k] || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>'; };
+    var open = compEdit === c.id;
+    return '<div class="cc" id="comp-' + id + '">' +
+      '<div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;"><div style="font-weight:800;font-size:14px;">' + esc(c.name) + '</div>' +
+        '<span style="font-size:11px;font-weight:700;white-space:nowrap;color:' + (c.reply ? '#0F6E56' : c.sent ? '#b45309' : '#707070') + ';">' + (c.reply ? 'answered in ' + fmtHours(hrs) : c.sent ? 'waiting ' + fmtHours(waiting) : 'not asked yet') + '</span></div>' +
+      (c.url && /^https?:\/\//i.test(c.url) ? '<div style="font-size:12px;margin-top:2px;"><a href="' + esc(c.url) + '" target="_blank" rel="noopener noreferrer" style="color:#0F6E56;font-weight:600;">Open their site &#8599;</a></div>' : '<div style="font-size:11.5px;color:#9aa5a0;margin-top:2px;">no website saved</div>') +
+      '<div class="row">' +
+        (c.sent ? '<span>&#128228; Sent <input type="datetime-local" value="' + esc(compLocal(c.sent)) + '" onchange="compWhen(\'' + id + '\',\'sent\', this.value)"></span>'
+                : '<button class="cbtn go" onclick="compStamp(\'' + id + '\',\'sent\')">&#128228; I sent it just now</button>') +
+        (c.sent ? (c.reply ? '<span>&#128229; Answered <input type="datetime-local" value="' + esc(compLocal(c.reply)) + '" onchange="compWhen(\'' + id + '\',\'reply\', this.value)"></span>'
+                           : '<button class="cbtn go" onclick="compStamp(\'' + id + '\',\'reply\')">&#128229; They answered just now</button>') : '') +
+      '</div>' +
+      (c.sent ? '<div class="row">How I asked ' + sel('via', [['', 'pick'], ['form', 'their website form'], ['instant', 'instant online quote'], ['text', 'text'], ['call', 'phone call'], ['email', 'email'], ['social', 'Facebook / Instagram']]) + '</div>' : '') +
+      (c.reply ? '<div class="row">They answered by ' + sel('replyBy', [['', 'pick'], ['text', 'text'], ['email', 'email'], ['call', 'phone call'], ['site', 'on the site, at once']]) + ' and it was ' + sel('auto', [['', 'pick'], ['auto', 'automatic'], ['person', 'a real person']]) + '</div>' : '') +
+      '<div class="row">Quoted $<input inputmode="decimal" value="' + esc(c.price || '') + '" placeholder="0" onchange="compSet(\'' + id + '\',\'price\', this.value.replace(/[^0-9.]/g, \'\'))" style="width:76px;"> ' + sel('per', [['', 'a month'], ['visit', 'a visit']]) +
+        (mo > 0 && c.per === 'visit' ? '<span style="color:#707070;">&asymp; ' + money(mo) + '/mo weekly</span>' : '') +
+        ' &middot; start-up fee $<input inputmode="decimal" value="' + esc(c.initial == null ? '' : c.initial) + '" placeholder="?" onchange="compSet(\'' + id + '\',\'initial\', this.value.replace(/[^0-9.]/g, \'\'))" style="width:64px;"></div>' +
+      '<div class="row"><button class="cbtn" onclick="compSet(\'' + id + '\',\'fups\',' + ((parseInt(c.fups, 10) || 0) + 1) + ')">+1 follow-up from them</button><span style="color:#555;">' + (parseInt(c.fups, 10) || 0) + ' so far</span>' +
+        '<button class="cbtn" style="border-color:#ccc;color:#555;" onclick="compEdit = compEdit === \'' + id + '\' ? \'\' : \'' + id + '\'; renderComp();">' + (open ? 'Done' : 'Notes &amp; edit') + '</button></div>' +
+      (c.notes && !open ? '<div style="font-size:12px;color:#555;margin-top:6px;white-space:pre-wrap;">' + esc(c.notes) + '</div>' : '') +
+      (open ? '<div class="row"><textarea rows="3" style="width:100%;" placeholder="What they said, how it read, contract, extras, discounts" onchange="compSet(\'' + id + '\',\'notes\', this.value.slice(0, 1500))">' + esc(c.notes || '') + '</textarea></div>' +
+        '<div class="row"><input value="' + esc(c.name) + '" onchange="compSet(\'' + id + '\',\'name\', this.value.trim().slice(0, 60) || \'(no name)\')" style="flex:1 1 130px;"><input value="' + esc(c.url || '') + '" placeholder="their website" onchange="compSet(\'' + id + '\',\'url\', this.value.trim().slice(0, 200))" style="flex:1 1 150px;"></div>' +
+        '<div class="row">' + (c.sent ? '<button class="cbtn" style="border-color:#ccc;color:#555;" onclick="compUndo(\'' + id + '\',\'' + (c.reply ? 'reply' : 'sent') + '\')">Undo &ldquo;' + (c.reply ? 'answered' : 'sent') + '&rdquo;</button>' : '') + '<button class="cbtn" style="border-color:#e0b4ad;color:#c0392b;" onclick="compRemove(\'' + id + '\')">Remove</button></div>' : '') +
+    '</div>';
+  }).join('');
+  h += '<div class="row" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;"><input id="cp-name" placeholder="Add a company" style="flex:1 1 130px;"><input id="cp-url" placeholder="their website" style="flex:1 1 150px;"><button class="cbtn go" onclick="compAdd()">Add</button></div>' +
+    '<div style="font-size:11px;color:#707070;margin-top:8px;line-height:1.5;">The starting list came from a web search and is not complete or checked; add the ones you know and remove any that are not real competitors. Saved for both owner logins.</div>';
+  box.innerHTML = h;
+}
+
 /* ---- Jesse's own card ----
    Jesse: "Build a employee card of just me Jesse and put it as one of the
    main boxes to click on when you first get on the leads page." Every figure
@@ -8708,6 +8851,7 @@ function render(){
     empTile();
   document.getElementById('stats').classList.add('five');
   if (empOpen) renderEmp();
+  try { var cpp = document.getElementById('compPanel'); if (compOpen && cpp && !(document.activeElement && cpp.contains(document.activeElement))) renderComp(); } catch (e) {}
   document.getElementById('chips').innerHTML = FILTERS.map(function(f){
     return '<button class="chip' + (filter === f.k ? ' on' : '') + '" onclick="setFilter(\'' + f.k + '\')">' + f.label +
       (f.k === 'all' ? '' : ' (' + (counts[f.k] || 0) + ')') + '</button>';
