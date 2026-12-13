@@ -111,6 +111,11 @@ const ids = p => p.$$eval('#list .card', els => els.map(e => e.id.replace('card-
   ok('the money maths uses it: $75 for this card, $40 for a standard one, nothing when waived', await p.evaluate(() => icFee({ ic: '75' }) === 75 && icFee({ ic: '' }) === 40 && icFee({ ic: 'w' }) === 0 && icFee({ ic: "x');alert(1)" }) === 40));
   await p.evaluate(() => { try { toggleAdd(); } catch (e) {} });
 
+  /* ---- a yes on a card we had given up on ---- */
+  await p.evaluate(() => { auths['L5'] = '2026-10-01'; setFilter('todo'); });
+  ok('somebody marked not interested who later says yes goes straight onto To do, in red', (await ids(p)).includes('L5') && /SAID YES/.test(await p.textContent('#card-L5')) && /Said yes Oct 1: put them in Sweep&Go/.test(await p.textContent('#card-L5 .next')), await p.textContent('#card-L5'));
+  await p.evaluate(() => { delete auths['L5']; render(); });
+
   /* ---- nothing waiting ---- */
   await p.evaluate(() => { leads.forEach(l => { if (l.status !== 'closed' && l.status !== 'cancelled') l.status = 'lost'; }); render(); });
   ok('an empty To do says so and offers everyone', /Nothing is waiting on you/.test(await p.textContent('#list')) && await p.isVisible('#list button'));
