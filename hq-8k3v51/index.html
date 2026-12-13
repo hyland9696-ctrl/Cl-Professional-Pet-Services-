@@ -854,7 +854,7 @@ function numbersOpen(){
    that was already live looked as if it had not worked. BUILD is stamped
    into this file and into version.json by tools/stamp-assets.py; when the
    two differ, a bar across the top offers the reload. */
-var BUILD = '59f66f4d';
+var BUILD = 'ad416351';
 function checkBuild(){
   try {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; })
@@ -4386,6 +4386,17 @@ var EMAIL_DESIGNS = [
     boxTitle: 'A heads-up about this week',
     rows: '🦃 | Thanksgiving is this Thursday | With the holiday, our regular schedule will run a little differently this week.\n❄️ | A big snow may be on the way | If it comes through, it can move our route around as well.\n✅ | Your yard is covered | Everyone will be taken care of this week. Your visit may just land on a different day than usual.\n📱 | Nothing you need to do | Questions? Call or text us at (636) 375-4342.',
     close: 'Stay warm, enjoy the turkey, and give the dogs an extra treat from us.' },
+  /* Jesse, Dec 13 2026: "an email blast... for our active customers about
+     the snow and how we might not be able to make it Monday but they will
+     be serviced this weekend". Active customers only; no offer, no button. */
+  { key: 'snow26', name: '&#10052;&#65039; Snow notice: Monday may move', hero: 'snow-2026.gif', heroAlt: 'Snow is on the way. A note from CL Professional Pet Services about your yard.',
+    accent: '#1D5C8F', soft: '#EEF6FC', line: '#C9DFF1',
+    subject: '{first}, snow may move Monday\u2019s visit. Here\u2019s the plan',
+    head: 'A quick heads-up, {first}',
+    intro: 'Snow is in the forecast, and it may keep us off the roads on Monday. We wanted you to hear it from us first, along with how we will make it right.',
+    boxTitle: 'The plan for your yard',
+    rows: '\u2744\ufe0f | Monday may be a snow day | If the roads are not safe for our crew, we will not be able to run Monday\u2019s route.\n\ud83d\udcc5 | We will be out this weekend | Any visit we miss on Monday will be made up this coming weekend, Saturday the 19th or Sunday the 20th. Your yard will be taken care of.\n\u2705 | The rest of the week | Tuesday through Friday we plan to run as usual. If the weather changes that, we will let you know.\n\ud83d\udcf1 | Nothing you need to do | You do not need to be home, and there is no change to your bill. Questions? Call or text us at (636) 375-4342.',
+    close: 'Thank you for your patience. Stay warm, and give the dogs a pat from us.' },
   /* The Cyber Monday flyer. The picture is Jesse's own; the button and the
      picture both go to the sign-up page, tagged so the tracker knows the
      email brought them. */

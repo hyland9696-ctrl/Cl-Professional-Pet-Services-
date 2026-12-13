@@ -15,7 +15,18 @@ const SCENES = {
     <div class="hill h1"></div><div class="hill h2"></div>
     <div class="logo"><img src="${logo}"></div>
     <div class="txt"><div class="small">FROM ALL OF US AT CL PROFESSIONAL PET SERVICES</div><div class="big">Happy Thanksgiving</div><div class="rule"></div><div class="sub">Thankful for you, and for every wagging tail on our route</div></div>
-    <div class="paws">🐾</div><div class="turkey">🦃</div>`
+    <div class="paws">🐾</div><div class="turkey">🦃</div>`,
+  /* A snow notice: a cold blue evening, the same hills, snowflakes for leaves. */
+  'snow-2026': `
+    <style>body{background:#12324f}.sky{background:radial-gradient(120% 90% at 50% 0%,#8FC3EA 0%,#3F7FB5 40%,#1D4A73 78%,#0F2E4A 100%)}
+      .big{text-shadow:0 3px 14px rgba(5,25,50,.55);font-size:50px}.rule{background:#CFE8FB}.sub{color:#E6F3FD}.logo{box-shadow:0 3px 12px rgba(5,25,50,.4)}.h1{background:#EEF6FC}</style>
+    <script>window.FLAKES = 1;</script>
+    <div class="sky"></div>
+    <div id="fall"></div>
+    <div class="hill h1"></div><div class="hill h2"></div>
+    <div class="logo"><img src="${logo}"></div>
+    <div class="txt"><div class="small">A NOTE FROM CL PROFESSIONAL PET SERVICES</div><div class="big">Snow is on the way</div><div class="rule"></div><div class="sub">Here is the plan for your yard</div></div>
+    <div class="paws">🐾</div><div class="turkey">⛄</div>`
 };
 const CSS = `
   *{box-sizing:border-box;margin:0;padding:0}
@@ -47,7 +58,7 @@ const DRAW = `
       var r = 1.2 + rnd(i, 4) * 2.6, x = x0 + Math.sin((t + rnd(i, 5)) * Math.PI * 2) * 9;
       h += '<div class="s" style="left:' + x.toFixed(1) + 'px;top:' + y.toFixed(1) + 'px;width:' + (r * 2).toFixed(1) + 'px;height:' + (r * 2).toFixed(1) + 'px;opacity:' + (0.55 + rnd(i, 6) * 0.45).toFixed(2) + '"></div>';
     }
-    var L = ['🍂', '🍁', '🍂', '🍁', '🍂', '🍁', '🍂'];
+    var L = window.FLAKES ? ['❄️', '❄️', '❄️', '❄️', '❄️', '❄️', '❄️'] : ['🍂', '🍁', '🍂', '🍁', '🍂', '🍁', '🍂'];
     for (var j = 0; j < L.length; j++){
       var lx = 30 + rnd(j, 11) * (${W} - 60) + Math.sin((t + rnd(j, 12)) * Math.PI * 2) * 22, ly = ((rnd(j, 13) + t) % 1) * (${H} + 50) - 30, rot = (t * 360 * (j % 2 ? 1 : -1) + rnd(j, 14) * 360).toFixed(0);
       h += '<div class="p" style="left:' + lx.toFixed(1) + 'px;top:' + ly.toFixed(1) + 'px;font-size:' + (17 + rnd(j, 15) * 9).toFixed(0) + 'px;transform:rotate(' + rot + 'deg)">' + L[j] + '</div>';
