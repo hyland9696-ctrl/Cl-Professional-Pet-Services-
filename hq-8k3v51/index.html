@@ -854,7 +854,7 @@ function numbersOpen(){
    that was already live looked as if it had not worked. BUILD is stamped
    into this file and into version.json by tools/stamp-assets.py; when the
    two differ, a bar across the top offers the reload. */
-var BUILD = 'ad416351';
+var BUILD = 'c8c575f2';
 function checkBuild(){
   try {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; })
@@ -4393,9 +4393,9 @@ var EMAIL_DESIGNS = [
     accent: '#1D5C8F', soft: '#EEF6FC', line: '#C9DFF1',
     subject: '{first}, snow may move Monday\u2019s visit. Here\u2019s the plan',
     head: 'A quick heads-up, {first}',
-    intro: 'Snow is in the forecast, and it may keep us off the roads on Monday. We wanted you to hear it from us first, along with how we will make it right.',
+    intro: 'Snow is in the forecast, and it may keep us off the roads on Monday. We wanted you to hear it from us first, along with how we will catch up.',
     boxTitle: 'The plan for your yard',
-    rows: '\u2744\ufe0f | Monday may be a snow day | If the roads are not safe for our crew, we will not be able to run Monday\u2019s route.\n\ud83d\udcc5 | We will be out this weekend | Any visit we miss on Monday will be made up this coming weekend, Saturday the 19th or Sunday the 20th. Your yard will be taken care of.\n\u2705 | The rest of the week | Tuesday through Friday we plan to run as usual. If the weather changes that, we will let you know.\n\ud83d\udcf1 | Nothing you need to do | You do not need to be home, and there is no change to your bill. Questions? Call or text us at (636) 375-4342.',
+    rows: '\u2744\ufe0f | Monday may be a snow day | If the roads are not safe for our crew, we will not be able to run Monday\u2019s route.\n\ud83d\udcc5 | We will catch your yard up | Any visit we miss on Monday will be made up the next day, or as soon as we can during the week. Your yard will be taken care of.\n\u2705 | The rest of the week | Tuesday through Friday we plan to run as usual, with the catch-up visits fitted in. If the weather changes that, we will let you know.\n\ud83d\udcf1 | Nothing you need to do | You do not need to be home, and there is no change to your bill. Questions? Call or text us at (636) 375-4342.',
     close: 'Thank you for your patience. Stay warm, and give the dogs a pat from us.' },
   /* The Cyber Monday flyer. The picture is Jesse's own; the button and the
      picture both go to the sign-up page, tagged so the tracker knows the
