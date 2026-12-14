@@ -49,7 +49,7 @@ const API = {
     sub({ client_name:'Kelly .', client_email:'', price:20, billing_interval:'per_cleanup', number_of_dogs:'3', service_plan:'3d-1xW' }),  // per visit, no email: matched by name
     sub({ client_name:'New Nancy', client_email:'nancy@gmail.com', price:75, number_of_dogs:'1', service_plan:'1d-bW', frequency:'bi_weekly', start_date: d(3) }),
     sub({ client_name:'Gone Gus', client_email:'gus@gmail.com', status:'canceled', price:85, start_date:'2026-01-10', canceled_at:'2026-09-02 10:00:00', termination_reason:'Moving out of state' }),
-    sub({ client_name:'Paused Pat', client_email:'pat@gmail.com', status:'paused', pause_start_date:'2026-11-01', pause_end_date:'2026-12-15', service_plan:'1d-1xW' }),
+    sub({ client_name:'Paused Pat', client_email:'pat@gmail.com', status:'paused', pause_start_date:'2026-11-01', pause_end_date:'2030-12-15', service_plan:'1d-1xW' }),
     sub({ client_name:'Twice Tom', client_email:'tom@gmail.com', price:153, number_of_dogs:'1', service_plan:'1d-2xW', frequency:'two_times_a_week' }),
     sub({ client_name:'Off Olly', client_email:'olly@gmail.com', price:85, number_of_dogs:'1', service_plan:'1d-1xW' }),          // a live subscription, but Sweep&Go has him off the schedule
     sub({ client_name:'Per Visit Pete', client_email:'pete@gmail.com', price:15, number_of_dogs:'1', service_plan:'1d-1xW' }),   // an old record: $15 a visit, invoiced $65 a month
@@ -228,12 +228,12 @@ function build(leadRows){
   const larry = by('p6363750006');
   ok('Lost Larry stays Not interested whatever Sweep&Go says', larry.status === 'lost' && !/SGID/.test(larry.crmnotes));
   const nancy = by('p6363750009');
-  ok('New Nancy is added: every other week, Monday, created on her start date, opted out of marketing', nancy && nancy.status === 'closed' && nancy.service === 'every other week' && nancy.price === '$75/mo' && /\[DAY:mon\]/.test(nancy.crmnotes) && /\[NOEM:1\]/.test(nancy.crmnotes) && nancy.created.indexOf(d(3)) === 0 && nancy.crmnotes.indexOf('[CD:' + d(3) + ']') >= 0 && nancy.type === 'SAVED', nancy && JSON.stringify(nancy));
+  ok('New Nancy is added: every other week, Monday, created on her start date, and the Sweep&Go marketing switch being off does not opt her out of our emails', nancy && nancy.status === 'closed' && nancy.service === 'every other week' && nancy.price === '$75/mo' && /\[DAY:mon\]/.test(nancy.crmnotes) && !/\[NOEM:1\]/.test(nancy.crmnotes) && nancy.created.indexOf(d(3)) === 0 && nancy.crmnotes.indexOf('[CD:' + d(3) + ']') >= 0 && nancy.type === 'SAVED', nancy && JSON.stringify(nancy));
   const gus = by('p6363750003');
   ok('Gone Gus is a former customer with the leaving date and reason', gus && gus.status === 'cancelled' && /\[CX:2026-09-02\]/.test(gus.crmnotes) && /\[CXR:moved\]/.test(gus.crmnotes) && /\[CD:2026-01-10\]/.test(gus.crmnotes), gus && gus.crmnotes);
   ok('Never Started is not added at all', !by('p6363750099'));
   const pat = by('p6363750004');
-  ok('Paused Pat carries the pause window', pat && /\[PZ:2026-11-01~2026-12-15\]/.test(pat.crmnotes), pat && pat.crmnotes);
+  ok('Paused Pat carries the pause window', pat && /\[PZ:2026-11-01~2030-12-15\]/.test(pat.crmnotes), pat && pat.crmnotes);
   const tom = by('p6363750005');
   ok('Twice Tom has both days and the twice-a-week plan', tom && /\[DAY:tue,fri\]/.test(tom.crmnotes) && tom.service === 'twice a week', tom && JSON.stringify([tom.crmnotes, tom.service]));
   const fiona = by('p6363750007');
@@ -473,7 +473,7 @@ function build(leadRows){
     c('w3', 35, { crmnotes:'[CD:' + ago(35) + '] [RV:' + ago(3) + '] [QA:a] ' }),   // Jesse already asked for a review by hand
     c('w4', 35, { crmnotes:'[CD:' + ago(35) + '] [WE:1@' + ago(34) + '] [DAY:tue,fri] [QA:a] ' }),   // got the welcome, due the check-in
     c('w5', 2, { crmnotes:'[CD:' + ago(2) + '] [NOEM:1] [QA:a] ' }),      // no marketing emails
-    c('w6', 2, { crmnotes:'[CD:' + ago(2) + '] [PZ:2026-11-01~2026-12-15] [QA:a] ' }),   // paused
+    c('w6', 2, { crmnotes:'[CD:' + ago(2) + '] [PZ:2026-11-01~2030-12-15] [QA:a] ' }),   // paused
     c('w7', 2, { status:'called' }),                                       // not a customer yet
     c('w8', 2, { email:'' }),                                              // no email
     c('w9', 12),                                                           // between the two windows
@@ -507,17 +507,17 @@ function build(leadRows){
 {
   const { F, sheets, props } = build(seed());
   mails.length = 0; msCalls.length = 0;
-  const bad = F.priceMove_({ items: [], date: '2026-12-15' });
+  const bad = F.priceMove_({ items: [], date: '2030-12-15' });
   ok('nothing ticked, nothing sent', bad.ok === false);
-  const noOffice = F.priceMove_({ items: [{ id:'p6363750001', oldPrice: 91, newPrice: 99 }], date: '2026-12-15' });
+  const noOffice = F.priceMove_({ items: [{ id:'p6363750001', oldPrice: 91, newPrice: 99 }], date: '2030-12-15' });
   ok('no office mailbox: refused before anything is sent or stamped', noOffice.ok === false && noOffice.error === 'office mailbox not set up' && mails.length === 0 && msCalls.length === 0 && !/\[PM:99/.test(sheets.leads.rows.filter(r => r[0] === 'p6363750001').pop()[HEADERS.indexOf('crmnotes')]));
   Object.assign(props, MS);
-  const r = F.priceMove_({ items: [{ id:'p6363750001', oldPrice: 91, newPrice: 99 }, { id:'nobody', oldPrice: 1, newPrice: 2 }, { id:'sgkelly', oldPrice: 99, newPrice: 105 }], date: '2026-12-15', reason: 'Fuel and supply costs have gone up this year.' });
-  ok('Dana gets hers, the unknown id and the customer with no email are reported, not dropped silently', r.ok && r.sent.join() === 'p6363750001' && r.failed.length === 2 && r.failed[0].error === 'not found' && r.failed[1].error === 'no email' && r.date === '2026-12-15', JSON.stringify(r));
+  const r = F.priceMove_({ items: [{ id:'p6363750001', oldPrice: 91, newPrice: 99 }, { id:'nobody', oldPrice: 1, newPrice: 2 }, { id:'sgkelly', oldPrice: 99, newPrice: 105 }], date: '2030-12-15', reason: 'Fuel and supply costs have gone up this year.' });
+  ok('Dana gets hers, the unknown id and the customer with no email are reported, not dropped silently', r.ok && r.sent.join() === 'p6363750001' && r.failed.length === 2 && r.failed[0].error === 'not found' && r.failed[1].error === 'no email' && r.date === '2030-12-15', JSON.stringify(r));
   const got = sentMs();
-  ok('the notice goes as info@ and says the old price, the new price, the date in words and the reason, from Jesse', mails.length === 0 && got.length === 1 && got[0].to === 'dana@gmail.com' && /price from December 15, 2026/.test(got[0].subject) && /Your price has been \$91 a month, and on December 15, 2026 it moves to \$99 a month\. Fuel and supply costs have gone up this year\./.test(got[0].body) && /— Jesse/.test(got[0].body), got[0] && got[0].body);
+  ok('the notice goes as info@ and says the old price, the new price, the date in words and the reason, from Jesse', mails.length === 0 && got.length === 1 && got[0].to === 'dana@gmail.com' && /price from December 15, 2030/.test(got[0].subject) && /Your price has been \$91 a month, and on December 15, 2030 it moves to \$99 a month\. Fuel and supply costs have gone up this year\./.test(got[0].body) && /— Jesse/.test(got[0].body), got[0] && got[0].body);
   const dana = sheets.leads.rows.filter(r => r[0] === 'p6363750001').pop()[HEADERS.indexOf('crmnotes')];
-  ok('and her row carries the move, next to the office notes', /\[PM:99@2026-12-15\]/.test(dana) && /gate 4321/.test(dana), dana);
+  ok('and her row carries the move, next to the office notes', /\[PM:99@2030-12-15\]/.test(dana) && /gate 4321/.test(dana), dana);
 }
 
 /* ---- the accountant's two files ---- */

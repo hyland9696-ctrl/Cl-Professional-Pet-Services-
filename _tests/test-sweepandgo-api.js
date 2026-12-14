@@ -75,7 +75,7 @@ const { ok, done } = reporter();
   ok('the jobs fold: visits in the window, timed ones, skips with reasons', J.visits === 7 && J.timed === 6 && J.skipped === 1 && J.skipReasons['Gate locked'] === 1 && !J.byDate[d(40)], JSON.stringify(J));
   ok('median minutes by dog count, so one runaway timer does not pull it', J.byDogs['1'].n === 5 && J.byDogs['1'].median === 8 && J.byDogs['2'].median === 12.5, JSON.stringify(J.byDogs));
   ok('minutes parse from a duration or from the clock times', new Function(gs + '\nreturn sgMinutes_;')()({ duration: '9:26' }) > 9.4 && Math.round(new Function(gs + '\nreturn sgMinutes_;')()({ start_time: '2026-07-13 04:30:00', end_time: '2026-07-13 04:42:00' })) === 12);
-  ok('the sync writes pauses, opt-outs and stop estimates', /PZ: \(sub && sub\.paused && sub\.pause\)/.test(gs) && /set\.NOEM = '1'/.test(gs) && /set2\.ET = String\(pin\.est\)/.test(gs) && /leads\/list/.test(gs) && /completed_jobs_report/.test(gs));
+  ok('the sync writes pauses and stop estimates, and no longer reads Sweep&Go\'s marketing switch as an opt-out', /PZ: \(sub && sub\.paused && sub\.pause\)/.test(gs) && !/set\.NOEM/.test(gs) && /set2\.ET = String\(pin\.est\)/.test(gs) && /leads\/list/.test(gs) && /completed_jobs_report/.test(gs));
   ok('who owes what, biggest first, with the statuses and the oldest date', sgBilling.unpaid.length === 1 && sgBilling.unpaid[0].name === 'Eddie Eow' && sgBilling.unpaid[0].owed === 190 && sgBilling.unpaid[0].statuses.overdue === 1 && sgBilling.unpaid[0].statuses.draft === 1 && sgBilling.unpaid[0].oldest === '2026-07-05', JSON.stringify(sgBilling.unpaid));
 }
 

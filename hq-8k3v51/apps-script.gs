@@ -1088,8 +1088,11 @@ function sgSync(dry) {
       if (qpRow && sub && Math.abs(monthly - parseFloat(qpRow[1])) <= 1) set.QP = '';
       var pmRow = latest[id] && latest[id].row >= 0 ? String(data[latest[id].row][HEADERS.indexOf('crmnotes')] || '').match(/\[PM:(\d+(?:\.\d+)?)@/) : null;
       if (pmRow && sub && monthly >= parseFloat(pmRow[1]) - 1) set.PM = '';
-      // Sweep&Go's marketing opt-out is the law of the land for the email blast
-      if (c.marketing_allowed === 0 || c.marketing_allowed === '0' || c.marketing_allowed === false) set.NOEM = '1';
+      // Sweep&Go's "marketing allowed" switch is NOT read as an opt-out. It used to
+      // be, and twelve active customers who never asked to be left alone missed a
+      // snow notice: the switch was simply off on their record. Jesse: "Stop
+      // [blocking] emails to them unless they click the stop button on the email."
+      // An opt-out is the Unsubscribe link or the office ticking the card, both dated.
       if (!active) { set.CX = (sub && sub.end) || ''; set.CXR = sgReason_(sub && (sub.reason + ' ' + sub.comment)); } else { set.CX = ''; set.CXR = ''; }
       var src = sgSource_(c);
       var existing = latest[id] ? latest[id].row : -1;
