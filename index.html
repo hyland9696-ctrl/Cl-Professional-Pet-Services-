@@ -977,7 +977,7 @@
           </div>
           <div class="agree-row" style="background:#f0fdf8;border:1px solid #c9ecdf;">
             <div style="font-size:20px;">&#128274;</div>
-            <div><strong>Payment:</strong> after we confirm your start date, you'll receive a secure link from our billing system to place a card on file. For your protection we never collect card numbers on this form. Billed monthly, no contracts, cancel anytime.</div>
+            <div><strong>Payment:</strong> once your start date is confirmed, you'll get an email from Sweep&amp;Go, our billing system. <strong>Put a card on file and accept the Terms of Service there before your first visit.</strong> For your protection we never collect card numbers on this form. Billed monthly, no contracts, cancel anytime.</div>
           </div>
 
             <button class="submit-btn" id="q-see-btn" onclick="qSeePrice()">See My Price &rarr;</button>
@@ -1010,12 +1010,13 @@
           </div>
           <div class="agree-row">
             <input type="checkbox" id="qf2-tos" />
-            <label for="qf2-tos">I have read and accept the <a href="#tos-modal" onclick="qTos(true);return false;" style="color:#0F6E56;font-weight:600;">Terms of Service</a>. <strong>By accepting these terms, I am choosing to activate service</strong> at the quoted price of <strong id="q-agree-price">$&mdash;</strong>, and CL Professional Pet Services will contact me to confirm my start date. My quote assumes a yard up to &frac14; acre.</label>
+            <label for="qf2-tos">I have read and accept the <a href="#tos-modal" onclick="qTos(true);return false;" style="color:#0F6E56;font-weight:600;">Terms of Service</a>. <strong>By accepting these terms, I am choosing to activate service</strong> at the quoted price of <strong id="q-agree-price">$&mdash;</strong>, and CL Professional Pet Services will contact me to confirm my start date. <strong>I understand service starts only once I put a card on file and accept the Terms of Service in my Sweep&amp;Go account, and that if this is not done before you arrive on the morning of my first visit, my visit will be rescheduled.</strong> My quote assumes a yard up to &frac14; acre.</label>
           </div>
           <!-- Jesse: "people are hitting yes and then they're not actually
                wanting to start". Say what Yes does, right above the button.
                Wording only: no second question, which would lose real sign-ups. -->
-          <div id="q-yes-means" style="background:#FFF8E6;border:1px solid #F0DDA8;border-radius:10px;padding:12px 14px;margin:0 0 10px;font-size:14px;color:#5b4a12;line-height:1.55;"><strong id="q-means-text">By clicking Yes, you are getting added to our active schedule and want to get started.</strong></div>
+          <div id="q-yes-means" style="background:#FFF8E6;border:1px solid #F0DDA8;border-radius:10px;padding:12px 14px;margin:0 0 10px;font-size:14px;color:#5b4a12;line-height:1.55;"><strong id="q-means-text">By clicking Yes, you are getting added to our active schedule and want to get started.</strong>
+            <div id="q-before" style="margin-top:8px;padding-top:8px;border-top:1px solid #F0DDA8;">&#128179; <strong>Before we can come out:</strong> watch for an email from Sweep&amp;Go. Put a card on file and accept the Terms of Service in that account. If it&rsquo;s not done before we arrive on the morning of your first visit, we&rsquo;ll have to reschedule you.</div></div>
           <button class="submit-btn" id="q-yes-btn" onclick="qAnswer(true)">Yes &mdash; Start My Service</button>
           <div class="q-sub" style="margin-top:14px;text-align:center;">Not what you were hoping for?</div>
           <button class="q-back" style="width:100%;margin-top:6px;padding:14px;" id="q-no-btn" onclick="qDeclineOpen()">No thanks, this isn&rsquo;t for me</button>
@@ -1065,11 +1066,12 @@
         <p><strong>1. Services.</strong> CL Professional Pet Services LLC ("CLPPS") provides pet waste removal at the service address you provide, on the schedule you select (twice a week, weekly, every other week, or one-time). Every visit includes a full-yard sweep, waste haul-away, and securing your gate before we leave.</p>
         <p><strong>2. Quotes &amp; pricing.</strong> Quotes are honored for 6 months from the date issued and assume a serviceable yard of up to &frac14; acre. Lot size may be verified against county records; if your yard is materially larger, we will contact you to agree on adjusted pricing before service begins. New recurring clients are charged a one-time $40 initial clean on the first invoice. It is waived only where your quote says so, for example when you come through a customer&rsquo;s referral link or a welcome-back offer. A yard with excessive accumulation, or a first cleanup needing significantly more time than a standard visit, may incur an additional cleanup charge, which we will quote and agree with you before any extra work is done. There are no hidden fees.</p>
         <p><strong>3. Billing.</strong> Recurring service is billed monthly through our billing system using the payment method you place on file via a secure link. A late fee of 10% of the invoice amount applies for each month an invoice remains unpaid past a 30-day grace period, for up to 8 months. Customers whose service began before November 17, 2026 keep the $10 per month late fee they agreed to until we give them written notice of any change.</p>
-        <p><strong>4. No contracts.</strong> Service is month-to-month. You may cancel at any time with no cancellation fee.</p>
-        <p><strong>5. Yard access.</strong> Please ensure gates are unlocked and pets are secured on your service day. If we cannot access the yard, the visit may be skipped and charged; we will notify you and attempt to reschedule where possible.</p>
-        <p><strong>6. Weather &amp; safety.</strong> Service may be delayed for severe weather or unsafe conditions; missed visits are rescheduled or credited.</p>
-        <p><strong>7. Liability.</strong> CLPPS is licensed and insured. Our liability for any claim arising from services is limited to the amount paid for the month in which the claim arose.</p>
-        <p><strong>8. Governing law.</strong> These terms are governed by the laws of the State of Missouri.</p>
+        <p><strong>4. Before your first visit.</strong> Service starts only after two steps are done in your Sweep&amp;Go client account: a valid credit or debit card is on file, and you have accepted these Terms of Service there. We email you the account invitation once your start is confirmed; please complete both steps as soon as it arrives. If both steps are not complete before we arrive on the morning of your first visit, we will have to reschedule that visit to the next available day on your route, and we will let you know. There is no charge for a visit rescheduled for this reason. For service paid in advance, such as a gift, the card step applies when the paid months end. We never take card numbers by phone, text, email or on our website.</p>
+        <p><strong>5. No contracts.</strong> Service is month-to-month. You may cancel at any time with no cancellation fee.</p>
+        <p><strong>6. Yard access.</strong> Please ensure gates are unlocked and pets are secured on your service day. If we cannot access the yard, the visit may be skipped and charged; we will notify you and attempt to reschedule where possible.</p>
+        <p><strong>7. Weather &amp; safety.</strong> Service may be delayed for severe weather or unsafe conditions; missed visits are rescheduled or credited.</p>
+        <p><strong>8. Liability.</strong> CLPPS is licensed and insured. Our liability for any claim arising from services is limited to the amount paid for the month in which the claim arose.</p>
+        <p><strong>9. Governing law.</strong> These terms are governed by the laws of the State of Missouri.</p>
         <p style="font-size:12px;color:#707070;">Questions? Call (636) 375-4342 or email info@clpropetservices.com.</p>
       </div>
     </div>
@@ -1143,12 +1145,12 @@
       lead.silent = 1;
     }
     try {
-      fetch(CRM_ENDPOINT, {
+      return fetch(CRM_ENDPOINT, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain' },
         body: JSON.stringify({ action: 'lead', lead: lead })
-      }).catch(function(){});
-    } catch (e) {}
+      }).then(function(r){ return r.json(); }).catch(function(){ return null; });
+    } catch (e) { return null; }
   }
   var q = { zip:"", freq:"weekly", dogs:"1", yard:"small", deo:"none" };
 
@@ -1562,6 +1564,7 @@
     var on = document.getElementById('qf2-hero').checked;
     document.getElementById('qf2-hero-detail').style.display = on ? 'block' : 'none';
   }
+  try { var tosHash = function(){ if (/^#(terms|tos|tos-modal)$/.test(location.hash)) qTos(true); }; window.addEventListener('hashchange', tosHash); document.addEventListener('DOMContentLoaded', tosHash); } catch (e) {}
   function qTos(show){
     document.getElementById('tos-modal').style.display = show ? 'block' : 'none';
   }
@@ -1740,7 +1743,7 @@
              : kind === 'DECLINED' ? '👎 SAID NO TO THEIR QUOTE: '
              : '📝 NEW QUOTE REQUEST: ';
     var auto = kind === 'ACTIVATE'
-      ? 'Welcome to CL Professional Pet Services! Your service activation is in. Within one business day you’ll receive a separate email inviting you to your Sweep&Go client account — that’s your home base, where you can see your visit schedule, get on-the-way and job-done notifications with photo proof, pay invoices and manage your card on file, and update your gate code or pet details anytime. Questions before then? Call or text (636) 375-4342.'
+      ? 'Welcome to CL Professional Pet Services! Your service activation is in, and we will reach out within one business day to confirm your start date. BEFORE YOUR FIRST VISIT: watch for an email from Sweep&Go, our scheduling and billing system. In that account, put a card on file and accept our Terms of Service. If both are not done before we arrive on the morning of your first visit, we will have to reschedule that visit. Can’t find the email? Call or text (636) 375-4342.'
       : kind === 'DECLINED'
       ? 'Thanks for letting us know — no hard feelings at all. We’ve saved your quote and we’ll honor it for a full 6 months, so if anything changes just call or text (636) 375-4342 and mention it. If it was the price, it is worth a conversation: we can often do something on a larger yard or a longer schedule. — CL Professional Pet Services'
       : 'Thanks for your quote request! Your price is on screen now, and we’ve saved it for 6 months either way. Questions before you decide? Call or text (636) 375-4342. — CL Professional Pet Services';
@@ -1962,11 +1965,18 @@
       why = document.getElementById('q-why').value + (more ? ' — ' + more : '');
     }
     var kind = accept ? 'ACTIVATE' : 'DECLINED';
-    crmCapture(qCrmRow(kind, p, why));
+    var filed = crmCapture(qCrmRow(kind, p, why));
     var btn = document.getElementById(accept ? 'q-yes-btn' : 'q-no-send');
     var label = btn.textContent;
     btn.disabled = true; btn.textContent = 'Sending…';
     var payload = qPayload(kind, p, why);
+    /* A yes gets its confirmation from our own mailbox (info@), sent by the
+       script, which says so in its answer. Give it four seconds; if it has
+       sent one, FormSubmit sends none, so nobody gets two. If the script is
+       slow or the office mailbox is off, FormSubmit's note still goes. */
+    var waitFor = accept && filed && filed.then ? Promise.race([filed, new Promise(function(r){ setTimeout(function(){ r(null); }, 4000); })]) : Promise.resolve(null);
+    waitFor.then(function(res){ if (res && res.confirmed){ delete payload._autoresponse; payload.Confirmation = 'emailed from info@ by the tracker'; } qSend(); });
+    function qSend(){
     qMail(payload, function(){
       if (accept){
         // Meta's Lead event means one thing only: a confirmed activation.
@@ -1997,6 +2007,7 @@
       btn.disabled = false; btn.textContent = label;
       qAnswered = false;
     });
+    }
   }
   function qThanks(kind, value){
     try { sessionStorage.setItem('clpps_ty', JSON.stringify({ k: kind, v: value || 0, at: Date.now(), id: window.clppsAdsVisit ? clppsAdsVisit() : '' })); } catch (e) {}
@@ -2010,7 +2021,7 @@
     if (accept){
       icon.innerHTML = '&#127881;';
       title.textContent = "You're on the list!";
-      text.innerHTML = "Your activation is in our inbox. We'll reach out within one business day to confirm your start date and get you on the schedule. Need us sooner? Call <strong>(636) 375-4342</strong>.";
+      text.innerHTML = "Your activation is in our inbox. We'll reach out within one business day to confirm your start date. <strong>Before your first visit, put a card on file and accept the Terms of Service in the Sweep&amp;Go email we send you</strong>, or we'll have to reschedule. Questions? Call <strong>(636) 375-4342</strong>.";
     } else {
       icon.innerHTML = '&#128078;';
       title.textContent = 'Thanks for telling us.';

@@ -91,8 +91,9 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Ar
     <div class="ctas" id="az-area">
       <label style="display:flex;gap:10px;font-size:13.5px;color:#555;align-items:flex-start;text-align:left;cursor:pointer;">
         <input type="checkbox" id="az-tos" style="margin-top:3px;width:18px;height:18px;flex-shrink:0;">
-        <span>I've reviewed my quote and agree to the <a href="#" onclick="document.getElementById('tosd').open=true;return false;">Terms of Service</a> below. I authorize CL Professional Pet Services to start service at this price.</span>
+        <span>I've reviewed my quote and agree to the <a href="#" onclick="document.getElementById('tosd').open=true;return false;">Terms of Service</a> below. I authorize CL Professional Pet Services to start service at this price. <strong>I understand service starts only once I put a card on file and accept the Terms of Service in my Sweep&amp;Go account, and that if this is not done before you arrive on the morning of my first visit, my visit will be rescheduled.</strong></span>
       </label>
+      <div id="az-before" style="background:#FFF8E6;border:1px solid #F0DDA8;border-radius:10px;padding:11px 13px;font-size:13.5px;color:#5b4a12;line-height:1.55;text-align:left;">&#128179; <strong>Before we can come out:</strong> watch for an email from Sweep&amp;Go. Put a card on file and accept the Terms of Service in that account. If it&rsquo;s not done before we arrive on the morning of your first visit, we&rsquo;ll have to reschedule you.</div>
       <button class="cta" id="az-btn" onclick="authorizeQuote()" style="border:none;cursor:pointer;font-family:inherit;width:100%;">&#9989; Authorize &amp; Get On the Schedule</button>
       <div id="az-err" style="color:#c0392b;font-size:13px;text-align:center;min-height:0;"></div>
       <div style="text-align:center;font-size:13.5px;color:#666;margin-top:4px;">Questions first? We'd love to talk.</div>
@@ -105,7 +106,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Ar
     <div id="az-done" style="display:none;padding:10px 24px 30px;text-align:center;">
       <div style="font-size:46px;">&#127881;</div>
       <h2 style="font-size:21px;margin:8px 0 10px;color:#0F6E56;">You're authorized and on our list!</h2>
-      <p style="font-size:14.5px;color:#555;line-height:1.7;">We'll add you to the schedule now. <strong>Be on the lookout for an email with your start date and your Sweep&amp;Go account login</strong> &mdash; that's your home base for visit notifications, photo confirmations, and billing. A confirmation email is on its way to you as well.</p>
+      <p style="font-size:14.5px;color:#555;line-height:1.7;">We'll add you to the schedule and confirm your start date.</p>
+      <div style="background:#FFF8E6;border:1px solid #F0DDA8;border-radius:10px;padding:12px 14px;margin-top:10px;font-size:14px;color:#5b4a12;line-height:1.6;text-align:left;"><strong>Two steps before your first visit:</strong><br>1. Watch for an email from Sweep&amp;Go, our scheduling and billing system.<br>2. In that account, <strong>put a card on file and accept the Terms of Service.</strong><br>If both are not done before we arrive on the morning of your first visit, we&rsquo;ll have to reschedule you.</div>
       <p style="font-size:13px;color:#707070;margin-top:12px;">Questions in the meantime? Jesse Duncan, Operations Manager &middot; <a href="tel:+16363885069" style="color:#0F6E56;font-weight:700;">(636) 388-5069</a></p>
     </div>
     <details id="tosd" style="margin:0 24px 22px;font-size:12.5px;color:#666;">
@@ -118,7 +120,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Ar
         <li>Billing is monthly. A late fee of 10% of the invoice per month, for up to 8 months, applies after a 30-day grace period.</li>
         <li>Your quoted price is honored for 6 months from the quote date.</li>
         <li>Every visit: full-yard sweep, waste hauled away, gate latched, photo confirmation.</li>
-        <li>Governed by Missouri law. Full terms provided at service start.</li>
+        <li><strong>Before your first visit, put a card on file and accept the Terms of Service in your Sweep&amp;Go account.</strong> If both are not done before we arrive on the morning of your first visit, we will reschedule that visit to the next available day on your route, at no charge.</li>
+        <li>Governed by Missouri law. <a href="/#terms" target="_blank" rel="noopener" style="color:#0F6E56;">Read the full Terms of Service</a>.</li>
       </ul>
       </ul>
     </details>
@@ -204,7 +207,7 @@ function authorizeQuote(){
   var payload = {
     _subject: '\u2705 QUOTE AUTHORIZED: ' + (QP.n || 'Customer') + ' at ' + priceStr,
     _cc: 'info@clpropetservices.com',
-    _autoresponse: "You're on the schedule! Thanks for authorizing your quote with CL Professional Pet Services. We're adding you to the route now - be on the lookout for an email with your start date and your Sweep&Go account login, where you'll see visit notifications, photo confirmations, and billing. Questions? Call or text Jesse Duncan, Operations Manager: (636) 388-5069.",
+    _autoresponse: "Thanks for authorizing your quote with CL Professional Pet Services. We're adding you to the route now and will confirm your start date. BEFORE YOUR FIRST VISIT: watch for an email from Sweep&Go, our scheduling and billing system. In that account, put a card on file and accept our Terms of Service. If both are not done before we arrive on the morning of your first visit, we will have to reschedule that visit. Questions? Call or text Jesse Duncan, Operations Manager: (636) 388-5069.",
     Type: 'AUTHORIZED VIA EMAILED QUOTE - accepted TOS and price, wants on the schedule',
     Name: QP.n || '', Email: QP.e || '', Phone: QP.ph || '',
     Service: QP.sv || '', Dogs: QP.d || '', Price: priceStr,
@@ -221,8 +224,9 @@ function authorizeQuote(){
     try { sessionStorage.setItem('clpps_ty', JSON.stringify({ k: 'start', v: parseFloat(String(QP.p || '0').replace(/[^0-9.]/g, '')) || 0, at: Date.now(), id: window.clppsAdsVisit ? clppsAdsVisit() : '' })); } catch (e) {}
     setTimeout(function(){ window.location.href = '/thank-you/?t=start'; }, 350);
   };
+  var filed = null;
   try {
-    fetch('https://script.google.com/macros/s/AKfycbzyQ1guq2GPodjaO0fM-qeO5tez3irnCqYPZpUKnc5Ine3x4DhVhZz5WNcDmZgJzdEsKg/exec', {
+    filed = fetch('https://script.google.com/macros/s/AKfycbzyQ1guq2GPodjaO0fM-qeO5tez3irnCqYPZpUKnc5Ine3x4DhVhZz5WNcDmZgJzdEsKg/exec', {
       method:'POST', headers:{'Content-Type':'text/plain'},
       body: JSON.stringify({ action:'lead', lead: {
         id: 'az' + Date.now().toString(36) + Math.random().toString(36).slice(2,6),
@@ -230,8 +234,11 @@ function authorizeQuote(){
         name: QP.n || '', zip: QP.id || '', price: priceStr, service: QP.sv || '', dogs: QP.d || '',
         email: QP.e || '', phone: QP.ph || ''
       } })
-    }).catch(function(){});
+    }).then(function(r){ return r.json(); }).catch(function(){ return null; });
   } catch (e) {}
+  /* the confirmation comes from our own mailbox when the script sends it; then FormSubmit sends none */
+  Promise.race([filed || Promise.resolve(null), new Promise(function(r){ setTimeout(function(){ r(null); }, 4000); })]).then(function(res){
+  if (res && res.confirmed){ delete payload._autoresponse; payload.Confirmation = 'emailed from info@ by the tracker'; }
   fetch('https://formsubmit.co/ajax/clpropetservices@gmail.com', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
@@ -242,6 +249,7 @@ function authorizeQuote(){
       window.location.href = 'mailto:info@clpropetservices.com?subject=' + encodeURIComponent('Quote authorized - ' + (QP.n || '')) +
         '&body=' + encodeURIComponent('I authorize my quote of ' + priceStr + '. - ' + (QP.n || ''));
     });
+  });
 }
 </script>
 </body>

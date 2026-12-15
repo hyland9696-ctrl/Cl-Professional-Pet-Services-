@@ -661,6 +661,7 @@ var ANSWER_FILTERS = [
 var FILTERS = [{k:'todo',label:'\u2705 To do'}, {k:'all',label:'All'}].concat(STATUSES).concat(ANSWER_FILTERS);
 function isTodo(l){
   var st = l.status || 'new';
+  if (readyWarn(l)) return true;   // a first visit today or tomorrow with no card or no Terms
   if (st === 'closed' || st === 'cancelled') return false;
   // Somebody we had marked not interested came back months later and said yes
   // to their quote. The card stayed under "Not interested", off this list,
@@ -670,6 +671,51 @@ function isTodo(l){
   if (st === 'called') return true;
   if (st === 'new') return l.type === 'ACTIVATE' || quoteState(l) !== 'declined';
   return false;
+}
+/* ---- Ready for the first visit ----
+   Corey: no first visit until there is a card on file and the Terms are
+   accepted in Sweep&Go. The office ticks both on the card after looking in
+   Sweep&Go; a first visit coming up without both is red on To do. A card
+   counts from the yes until the day after its first visit. */
+function firstVisitPending(l){
+  var st = l.status || 'new'; if (st === 'lost' || st === 'cancelled' || l.type === 'COMMERCIAL') return false;
+  var fu = fuParse(l.crmnotes), yday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+  if (/^GIFT ORDER/.test(String(l.notes || ''))) return false;   // prepaid: the card step waits for the paid months to end
+  var yes = l.type === 'ACTIVATE' || !!auths[l.id] || st === 'closed';
+  if (!yes) return false;
+  if (st !== 'closed') return true;                                   // said yes, not started yet
+  return !!fu.sd && fu.sd >= yday;                                    // active, first visit today, tomorrow or later
+}
+function readyMissing(l){ var fu = fuParse(l.crmnotes), out = []; if (!fu.cc) out.push('card on file'); if (!fu.ta) out.push('Terms accepted'); return out; }
+/* the first visit is today or tomorrow and something is missing */
+function readyWarn(l){
+  if (!firstVisitPending(l) || !readyMissing(l).length) return false;
+  var sd = fuParse(l.crmnotes).sd; if (!sd) return false;
+  var tom = new Date(Date.now() + 86400000), k = function(d){ var pad = function(x){ return (x < 10 ? '0' : '') + x; }; return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+  return sd <= k(tom);
+}
+function setReady(id, which, on){
+  var l = leadById(id); if (!l) return;
+  var m = fuParse(l.crmnotes); m[which] = on ? new Date().toISOString().slice(0, 10) : ''; stampBy(m);
+  l.crmnotes = fuCompose(m); l.updated = new Date().toISOString(); saveLocal();
+  try { var el = document.getElementById('card-' + id); if (el) el.outerHTML = cardHtml(l); else render(); } catch (e) { render(); }
+  post({ action: 'update', key: KEY, id: id, notes: l.crmnotes }, on ? (which === 'cc' ? 'Card on file ✓' : 'Terms accepted ✓') : 'Unticked');
+}
+function readyText(l){
+  var first = String(l.name || '').trim().split(/\s+/)[0] || 'there', sd = fuParse(l.crmnotes).sd;
+  return 'Hi ' + first + ", it's Jesse with CL Professional Pet Services. " + (sd ? 'Your first visit is ' + niceDate(sd) + '. ' : 'We are getting your first visit set up. ') +
+    'Before we can come out, please open the email from Sweep&Go, put a card on file and accept the Terms of Service in your account. If it is not done before we arrive that morning, we will have to move your visit to another day. Can\'t find the email? Reply here and I will send it again.';
+}
+function readyRow(l){
+  if (!firstVisitPending(l)) return '';
+  var fu = fuParse(l.crmnotes), miss = readyMissing(l), warn = readyWarn(l), d = smsDigits(l);
+  var box = function(k, label){ return '<label style="display:inline-flex;align-items:center;gap:6px;margin-right:12px;min-height:36px;"><input type="checkbox" class="ready-' + k + '" ' + (fu[k] ? 'checked' : '') + ' onchange="setReady(\'' + jq(l.id) + '\',\'' + k + '\', this.checked)" style="width:18px;height:18px;"> ' + label + (fu[k] ? ' <span style="color:#707070;font-weight:400;">' + esc(shortDay(fu[k])) + '</span>' : '') + '</label>'; };
+  return '<div class="ready-card" style="background:' + (!miss.length ? '#E1F5EE' : warn ? '#FDECEA' : '#FFF8E1') + ';color:' + (!miss.length ? '#0F6E56' : warn ? '#B3261E' : '#7a5c00') + ';border-radius:9px;padding:8px 11px;margin-top:8px;font-size:12.5px;font-weight:700;">' +
+    (!miss.length ? '&#9989; Ready for the first visit: card on file and Terms accepted in Sweep&amp;Go.'
+      : (warn ? '&#9888;&#65039; First visit ' + (fu.sd ? esc(shortDay(fu.sd)) : '') + ' and no ' + esc(miss.join(' or ')) + ' yet. If it is not done before you arrive, reschedule.' : '&#128179; Before the first visit, check Sweep&amp;Go for:')) +
+    '<div style="margin-top:4px;font-weight:600;">' + box('cc', 'Card on file') + box('ta', 'Terms accepted') +
+    (miss.length && d ? '<a class="ready-text" href="sms:' + esc(d) + '?&body=' + encodeURIComponent(readyText(l)).replace(/'/g, '%27') + '" onclick="textLead(\'' + jq(l.id) + '\')" style="display:inline-block;background:#188663;color:#fff;border-radius:8px;padding:6px 10px;min-height:34px;line-height:22px;font-size:12px;text-decoration:none;">&#128172; Remind them</a>' : '') +
+    '</div></div>';
 }
 function saidYesWaiting(l){ var st = l.status || 'new'; return !!auths[l.id] && st !== 'closed' && st !== 'cancelled' && !fuParse(l.crmnotes).sgc; }
 function setFilter(k){ filter = k; openCards = {}; render(); }
@@ -697,6 +743,7 @@ function shortDay(k){
 function nextStep(l, fu){
   var st = l.status || 'new', red = '#c0392b', amber = '#b45309', green = '#0F6E56', grey = '#707070';
   var todayK = new Date().toISOString().slice(0, 10);
+  if (readyWarn(l)) return { t: 'First visit ' + shortDay(fu.sd) + ': no ' + readyMissing(l).join(' or ') + ' yet', c: red };
   if (st === 'closed'){
     if (fu.ow) return { t: '$' + fu.ow + ' behind on payment', c: red };
     if (isPaused(l)) return { t: 'Paused in Sweep&Go', c: grey };
@@ -854,7 +901,7 @@ function numbersOpen(){
    that was already live looked as if it had not worked. BUILD is stamped
    into this file and into version.json by tools/stamp-assets.py; when the
    two differ, a bar across the top offers the reload. */
-var BUILD = 'c8c575f2';
+var BUILD = 'a09f7636';
 function checkBuild(){
   try {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; })
@@ -2092,13 +2139,13 @@ function fuParseRaw(crmnotes){
   // cx/cxr = cancelled on (date) and why. dr = why they said no, as a tag.
   // rb/rw = who referred them, and the date their referrer got the reward.
   var m = { date: '', att: 0, attDate: '', t1: '', cd: '', sd: '', qs: '', ic: '', src: '', sid: '', rv: '', qa: '', wb: '', mr: '',
-            cx: '', cxr: '', dr: '', rb: '', rw: '', rf: '', day: '', sv: '', em: '', noem: '', ll: '', sgid: '', pz: '', et: '', hh: '', sgc: '', qp: '', fe: '', we: '', pm: '', os: '', ss: '', aka: '', cm: '', pr: '', cf: '', wk: '', lr: '', rt: '', an: '', ng: '', ou: '', pl: '', ri: '', np: '', qc: '', sc: '', pp: '', be: '', text: '' };
+            cx: '', cxr: '', dr: '', rb: '', rw: '', rf: '', day: '', sv: '', em: '', noem: '', ll: '', sgid: '', pz: '', et: '', hh: '', sgc: '', qp: '', fe: '', we: '', pm: '', os: '', ss: '', aka: '', cm: '', pr: '', cf: '', wk: '', lr: '', rt: '', an: '', ng: '', ou: '', pl: '', ri: '', np: '', qc: '', sc: '', pp: '', be: '', cc: '', ta: '', text: '' };
   // rf = the referral code the site saw (/?ref=code): a customer's own link.
   // day = the weekday this customer is serviced (mon..sun). sv = the save
   // offer made before the account closed: a date, or skip.
   // em = promotions emailed, tag@date, comma-separated. noem = asked not to be emailed.
   // ll = lat,lng from Sweep&Go's dispatch board; sgid = their client id. Both written by the nightly sync.
-  var re = /^\[(FU|ATT|TX|T1|CD|SD|QS|IC|SRC|SID|RV|QA|WB|WC|MR|CXR|CX|DR|RB|RW|TM|CAMP|AD|OW|BY|RF|DAY|SV|EM|NOEM|LL|SGID|PZ|ET|HH|SGC|QP|FE|WE|PM|OS|SS|AKA|CM|PR|CF|WK|LR|RT|AN|NG|OU|PL|RI|SC|PP|BE|NP|QC):([^\]]*)\]\s*/;
+  var re = /^\[(FU|ATT|TX|T1|CD|SD|QS|IC|SRC|SID|RV|QA|WB|WC|MR|CXR|CX|DR|RB|RW|TM|CAMP|AD|OW|BY|RF|DAY|SV|EM|NOEM|LL|SGID|PZ|ET|HH|SGC|QP|FE|WE|PM|OS|SS|AKA|CM|PR|CF|WK|LR|RT|AN|NG|OU|PL|RI|SC|PP|BE|NP|QC|CC|TA):([^\]]*)\]\s*/;
   var hit;
   while ((hit = s.match(re))){
     if (hit[1] === 'FU') m.date = hit[2];
@@ -2153,7 +2200,9 @@ function fuParseRaw(crmnotes){
     else if (hit[1] === 'OU') m.ou = hit[2];                                 // a one-off note from the Win back or Upsell card: kind-sub@date
     else if (hit[1] === 'PL') m.pl = hit[2];                                 // collections ladder: the notice sent, step@date
     else if (hit[1] === 'QC') m.qc = hit[2];                                 // quote check-in texted, date
-    else if (hit[1] === 'NP') m.np = hit[2];                                 // neighbor promo texted, date
+    else if (hit[1] === 'NP') m.np = hit[2];
+    else if (hit[1] === 'CC') m.cc = hit[2];                                 // card on file in Sweep&Go, date ticked
+    else if (hit[1] === 'TA') m.ta = hit[2];                                 // Terms accepted in Sweep&Go, date ticked                                 // neighbor promo texted, date
     else if (hit[1] === 'RI') m.ri = hit[2];                                 // referral link emailed, date
     else if (hit[1] === 'SC') m.sc = hit[2];
     else if (hit[1] === 'PP') m.pp = hit[2];
@@ -2206,7 +2255,7 @@ function fuCompose(m){
          (m.fe ? m.fe.split(',').map(function(x){ return '[FE:' + x + '] '; }).join('') : '') +
          (m.we ? m.we.split(',').map(function(x){ return '[WE:' + x + '] '; }).join('') : '') +
          (m.pm ? '[PM:' + m.pm + '] ' : '') +
-         (m.os ? '[OS:' + m.os + '] ' : '') + (m.ss ? '[SS:' + m.ss + '] ' : '') + (m.aka ? '[AKA:' + m.aka + '] ' : '') + (m.cm ? '[CM:' + m.cm + '] ' : '') + (m.pr ? '[PR:' + m.pr + '] ' : '') + (m.cf ? '[CF:' + m.cf + '] ' : '') + (m.wk ? '[WK:' + m.wk + '] ' : '') + (m.lr ? '[LR:' + m.lr + '] ' : '') + (m.rt ? '[RT:' + m.rt + '] ' : '') + (m.an ? '[AN:' + m.an + '] ' : '') + (m.ng ? '[NG:' + m.ng + '] ' : '') + (m.ou ? '[OU:' + m.ou + '] ' : '') + (m.pl ? '[PL:' + m.pl + '] ' : '') + (m.ri ? '[RI:' + m.ri + '] ' : '') + (m.np ? '[NP:' + m.np + '] ' : '') + (m.qc ? '[QC:' + m.qc + '] ' : '') + (m.sc ? '[SC:' + m.sc + '] ' : '') + (m.pp ? '[PP:' + m.pp + '] ' : '') + (m.be ? '[BE:' + m.be + '] ' : '') + (m.text || '');
+         (m.os ? '[OS:' + m.os + '] ' : '') + (m.ss ? '[SS:' + m.ss + '] ' : '') + (m.aka ? '[AKA:' + m.aka + '] ' : '') + (m.cm ? '[CM:' + m.cm + '] ' : '') + (m.pr ? '[PR:' + m.pr + '] ' : '') + (m.cf ? '[CF:' + m.cf + '] ' : '') + (m.wk ? '[WK:' + m.wk + '] ' : '') + (m.lr ? '[LR:' + m.lr + '] ' : '') + (m.rt ? '[RT:' + m.rt + '] ' : '') + (m.an ? '[AN:' + m.an + '] ' : '') + (m.ng ? '[NG:' + m.ng + '] ' : '') + (m.ou ? '[OU:' + m.ou + '] ' : '') + (m.pl ? '[PL:' + m.pl + '] ' : '') + (m.ri ? '[RI:' + m.ri + '] ' : '') + (m.np ? '[NP:' + m.np + '] ' : '') + (m.qc ? '[QC:' + m.qc + '] ' : '') + (m.cc ? '[CC:' + m.cc + '] ' : '') + (m.ta ? '[TA:' + m.ta + '] ' : '') + (m.sc ? '[SC:' + m.sc + '] ' : '') + (m.pp ? '[PP:' + m.pp + '] ' : '') + (m.be ? '[BE:' + m.be + '] ' : '') + (m.text || '');
 }
 function removeLead(id){
   var l = leads.filter(function(x){ return x.id === id; })[0];
@@ -2237,7 +2286,7 @@ function schedSave(id){
   post({action:'update', key:KEY, id:id, notes:l.crmnotes}, 'Visit date saved');
   var first = String(l.name || '').trim().split(' ')[0] || 'there';
   var body = 'Hi ' + first + ", it's Jesse with CL Professional Pet Services - great news, you're on the schedule! Your first visit is " + niceDate(dv) +
-    ". No need to be home, just make sure the gate's unlocked. You'll get a text when we're on the way and photo confirmation when the job's done. See you then!";
+    ". Before then, please put a card on file and accept the Terms of Service in the Sweep&Go email we sent you, or we'll have to move your visit. No need to be home, just make sure the gate's unlocked. You'll get a text when we're on the way and photo confirmation when the job's done. See you then!";
   return { lead: l, date: dv, body: body };
 }
 function schedText(id){
@@ -5726,6 +5775,9 @@ function renderSchedule(){
   var person = function(l){ var pp = parsePrice(l); return '<a href="#card-' + esc(l.id) + '" onclick="jumpToLead(\'' + esc(l.id) + '\');return false;" style="color:#0F6E56;font-weight:700;text-decoration:none;">' + esc(l.name || '(no name)') + '</a> <span style="color:#707070;">' + esc(dogsLabel(l.dogs)) + (visitsPerWeek(l) !== 1 ? ' &middot; ' + esc(planLabel(l.service)) : '') + (pp ? ' &middot; $' + pp.amt : '') + (String(l.deodorize || '').match(/every/i) && !wantsDeoLater(l) ? ' &middot; deo' : '') + '</span>' + (function(){ var u = longUnpaid(l); return u ? ' <span style="color:#c0392b;font-weight:700;" title="Unpaid since ' + esc(u.oldest) + '">&#9940; unpaid since ' + esc(String(u.oldest).slice(0, 10)) + ', check before cleaning</span>' : ''; })(); };
   var h = '<div style="font-weight:800;font-size:14px;margin-bottom:4px;">&#128197; Schedule</div>' +
     '<div style="font-size:11.5px;color:#707070;margin-bottom:8px;">Active recurring customers by service day, grouped by town. ' + placed + ' of ' + total + ' placed on a day' + (total && !placed ? ' &mdash; set the day on each active card and this fills in' : '') + '.</div>';
+  var notReady = leads.filter(readyWarn);
+  if (notReady.length) h += '<div id="sched-notready" style="background:#FDECEA;color:#B3261E;border-radius:10px;padding:8px 11px;margin-bottom:10px;font-size:12.5px;font-weight:700;">&#9888;&#65039; Not ready for their first visit (no card or no Terms in Sweep&amp;Go): ' +
+    notReady.map(function(l){ return '<a href="#card-' + esc(l.id) + '" onclick="jumpToLead(\'' + jq(l.id) + '\');return false;" style="color:#B3261E;">' + esc(l.name || '(no name)') + '</a> (' + esc(shortDay(fuParse(l.crmnotes).sd)) + ')'; }).join(', ') + '</div>';
   if (placed){
     h += renderDayPlan(rp);
     h += '<div class="fold" data-fold="sched-routes" style="background:#F3F8F5;border-radius:10px;padding:8px 10px;margin-bottom:10px;">' +
@@ -9163,7 +9215,7 @@ function cardHtml(l){
         '<br><span class="price">' + esc(String(l.price || '').indexOf('$') >= 0 ? l.price : (priceLabel(l) || l.price || '')) + '</span>' +
         (l.honored ? ' &middot; honored until ' + esc(honoredText(l.honored)) : '') +
         (l.notes ? '<br>&#128172; Customer note: ' + esc(l.notes) : '') +
-      '</div>' + srcChip + refChip + bestRow + icChip + azBadge + feLine + weLine + pmRow + dmRow + cmRow + rjRow + prRow + autoRows + sdBadge + attLine + fuBadge + ageBadge + owedRow + expRow + wcRow + rvRow + whyRow + cxRow + saveRow +
+      '</div>' + srcChip + refChip + bestRow + icChip + azBadge + feLine + weLine + pmRow + dmRow + cmRow + rjRow + prRow + autoRows + sdBadge + readyRow(l) + attLine + fuBadge + ageBadge + owedRow + expRow + wcRow + rvRow + whyRow + cxRow + saveRow +
       '<div class="stbtns">' + STATUSES.filter(function(s){
         // "Cancelled" is a thing that happens to a customer, not a lead
         return s.k !== 'cancelled' || st === 'closed' || st === 'cancelled';

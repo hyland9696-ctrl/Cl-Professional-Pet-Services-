@@ -810,6 +810,8 @@ function doPost(e) {
     try { notifyLead_(l); } catch (e) {}
     try { pushLead_(l); } catch (e) {}
     var giftMail = false; try { giftMail = giftConfirm_(l); } catch (e5) {}
+    // a yes to a quote: the two steps before the first visit, in writing, from our own mailbox
+    if (!giftMail && !trusted) { try { giftMail = startConfirm_(l, prev, sh); } catch (e6) {} }
     if (String(l.type) === 'CONFIG') { try { CacheService.getScriptCache().remove('public_stats'); } catch (e) {} }
     // an acceptance, and the office has switched on automatic sign-up:
     // put them in Sweep&Go now, if Sweep&Go's own price agrees with the quote
@@ -1442,6 +1444,12 @@ function sgShape_() {
   SG_DEADLINE = Date.now() + 60 * 1000;
   var out = { ok: true }, day = new Date(Date.now() - 86400000).toISOString().slice(0, 10), wk = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
   try { var j = sgFetch_('/api/v2/report/completed_jobs_report?date_from=' + wk + '&date_to=' + day); out.jobsTop = Object.keys(j).filter(function(k) { return k !== 'job_list'; }).reduce(function(m, k) { m[k] = typeof j[k] === 'object' ? 'object' : String(j[k]).slice(0, 30); return m; }, {}); out.jobs = (j.job_list || []).length; out.job = sgMask_((j.job_list || []).filter(function(x) { return /complet/i.test(String(x.status_name)); })[0] || (j.job_list || [])[0]); out.statuses = (j.job_list || []).reduce(function(m, x) { var k = String(x.status_name || ''); m[k] = (m[k] || 0) + 1; return m; }, {}); } catch (e) { out.jobsError = String(e.message).slice(0, 160); }
+  try { var cl = sgFetch_('/api/v1/clients/active?page=1'), list = cl.data || cl.clients || (Array.isArray(cl) ? cl : []);
+    out.clientTop = Object.keys(cl).filter(function(k) { return k !== 'data' && k !== 'clients'; }).reduce(function(m, k) { m[k] = typeof cl[k] === 'object' ? 'object' : String(cl[k]).slice(0, 30); return m; }, {});
+    if (list[0]) { out.client = sgMask_(list[0]); Object.keys(list[0]).forEach(function(k) { var v = list[0][k]; if (v && typeof v === 'object' && !Array.isArray(v)) out['client.' + k] = sgMask_(v); else if (Array.isArray(v) && v[0] && typeof v[0] === 'object') out['client.' + k + '[0]'] = sgMask_(v[0]); }); }
+    // anything about a card or the terms, counted across the page (names only, never values)
+    out.clientCardFields = {}; list.forEach(function(c) { Object.keys(c).forEach(function(k) { if (/card|payment|stripe|terms|tos|agree|consent|billing/i.test(k)) { var v = c[k], f = out.clientCardFields[k] || (out.clientCardFields[k] = {}); var kind = v == null || v === '' ? 'empty' : v === true || v === 1 || v === '1' ? 'yes' : v === false || v === 0 || v === '0' ? 'no' : typeof v; f[kind] = (f[kind] || 0) + 1; } }); });
+  } catch (eC) { out.clientError = String(eC.message).slice(0, 160); }
   try { var r = null; for (var i = 1; i <= 7 && !r; i++) { var rd = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10), rr = sgFetch_('/api/v2/report/route_planning_report?date=' + rd); if ((rr.route_reports || []).length) { r = rr; out.routeDate = rd; } }
     if (r) { out.routeTop = Object.keys(r).filter(function(k) { return k !== 'route_reports'; }).reduce(function(m, k) { m[k] = typeof r[k] === 'object' ? 'object' : String(r[k]).slice(0, 30); return m; }, {}); out.route = sgMask_(r.route_reports[0]); } } catch (e2) { out.routeError = String(e2.message).slice(0, 160); }
   return out;
@@ -3134,6 +3142,45 @@ function giftConfirm_(l) {
     body: 'Hi ' + first + ',\n\nThank you! We have your order for ' + what + (pay ? ' (' + pay + ')' : '') + '.\n\nWhat happens next:\n1. We email your invoice within one business day. You pay it online by card.\n2. Once it is paid, ' + (String(l.service) === 'gift certificate' ? 'we email the certificate to you, ready to print or forward.' : 'we confirm the start date and put the yard on our route.') + '\n\n' + (pay ? '' : 'This one is priced by hand, so we will call you with the price before any invoice goes out.\n\n') + 'If you did not place this order, or anything looks wrong, just reply to this email or call or text (636) 375-4342.\n\n— CL Professional Pet Services\nSt. Peters, MO · clpropetservices.com' });
   cache.put(key, '1', 21600); cache.put(day, String(today + 1), 90000);
   return true;
+}
+/* Corey: no first visit without a card on file and the Terms accepted in
+   Sweep&Go. Jesse: "I just want to make sure that no one can say, 'Oh, I
+   didn't know that.'" A yes on the quote page (ACTIVATE) or on an emailed
+   quote (AUTH) gets this from info@, so the office has a dated copy in Sent.
+   Anyone can post a lead, so the same guards as the gift note: fixed text,
+   a first name cut to letters, one per address in six hours, forty a day.
+   An AUTH goes to the email on the quote it names, not the one posted. */
+var START_CONFIRM_PER_DAY = 40;
+function startConfirm_(l, prev, sh) {
+  var t = String(l.type || '');
+  if ((t !== 'ACTIVATE' && t !== 'AUTH') || l.silent || /\[TM:1\]/.test(String(l.crmnotes || ''))) return false;
+  if (/^GIFT ORDER/.test(String(l.notes || ''))) return false;   // a gift is prepaid; its own note covers it
+  if (prev && String(prev.type) === t) return false;   // the same yes posted again (a reload, an edit)
+  var email = String(l.email || '').trim(), name = String(l.name || '');
+  if (t === 'AUTH') {
+    var q = latestRow_(sh || sheet_(), String(l.zip || '')); if (!q) return false;
+    if (/\[TM:1\]/.test(String(q.crmnotes || '')) || /^(closed|cancelled)$/.test(String(q.status || ''))) return false;
+    email = String(q.email || '').trim(); name = String(q.name || name);
+  }
+  if (!/^[^\s@<>"',;]+@[^\s@<>"',;]+\.[A-Za-z]{2,}$/.test(email) || !officeMailReady_()) return false;
+  var cache = CacheService.getScriptCache(), key = 'sc_' + hmacHex_('start', email.toLowerCase()).slice(0, 20), day = 'scday_' + new Date().toISOString().slice(0, 10);
+  if (cache.get(key)) return false;
+  var today = parseInt(cache.get(day) || '0', 10); if (today >= START_CONFIRM_PER_DAY) return false;
+  var first = (String(name).trim().split(/\s+/)[0] || '').replace(/[^A-Za-z'\-]/g, '').slice(0, 20) || 'there';
+  sendCustomerMail_({ to: email, subject: first + ', two steps before your first visit',
+    body: startConfirmText_(first) });
+  cache.put(key, '1', 21600); cache.put(day, String(today + 1), 90000);
+  return true;
+}
+function startConfirmText_(first) {
+  return 'Hi ' + first + ',\n\nThank you for choosing CL Professional Pet Services! Your request to start service is in, and we will reach out within one business day to confirm your start date.\n\n' +
+    'BEFORE YOUR FIRST VISIT, TWO STEPS ARE REQUIRED:\n' +
+    '1. Watch for an email from Sweep&Go, our scheduling and billing system. It invites you to your client account.\n' +
+    '2. In that account, put a credit or debit card on file and accept our Terms of Service.\n\n' +
+    'Both need to be done before we arrive on the morning of your first visit. If they are not, we will have to reschedule that visit to the next available day on your route. There is no charge for a visit moved for this reason.\n\n' +
+    'We never take card numbers by phone, text or email. Can\u2019t find the Sweep&Go email once your start date is set? Check your spam folder, or call or text us at (636) 375-4342 and we will send it again.\n\n' +
+    'Our full Terms of Service: https://clpropetservices.com/#terms\n\n' +
+    '\u2014 CL Professional Pet Services\nSt. Peters, MO \u00b7 (636) 375-4342 \u00b7 clpropetservices.com';
 }
 function htmlEsc_(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 function fillBlastHtml_(html, r) {
