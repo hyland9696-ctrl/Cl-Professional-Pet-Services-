@@ -901,7 +901,7 @@ function numbersOpen(){
    that was already live looked as if it had not worked. BUILD is stamped
    into this file and into version.json by tools/stamp-assets.py; when the
    two differ, a bar across the top offers the reload. */
-var BUILD = 'a09f7636';
+var BUILD = 'c0e8d54f';
 function checkBuild(){
   try {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; })
@@ -942,6 +942,7 @@ function loadLeads(showToast, cb, isRetry, daysWanted){
   // bar. A backend that has not been redeployed since that change answers
   // "no" to a POST list, so the old GET is tried next - the page must never
   // go quiet because the script is a version behind.
+  var askedAt = Date.now();   // a save that lands after this moment is newer than what this answer can know
   var byPost = fetch(CRM_ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, cache: 'no-store',
         body: JSON.stringify({ action: 'list', key: KEY, days: days, since: since || undefined, _: Date.now() }) })
     .then(function(r){ return r.json(); })
@@ -993,6 +994,12 @@ function loadLeads(showToast, cb, isRetry, daysWanted){
         var cur = newestById[l.id];
         if (!cur || String(l.created || '') > String(cur.created || '')) newestById[l.id] = l;
       });
+      // a card still being saved, or saved after this list was asked for: what the phone shows wins
+      leads.forEach(function(l){
+        if (!l.id || !newestById[l.id] || !writeGuarded(l.id, askedAt)) return;
+        var r = Object.assign({}, newestById[l.id]); OVERLAY.forEach(function(k){ if (l[k] !== undefined) r[k] = l[k]; }); newestById[l.id] = r;
+      });
+      Object.keys(writes).forEach(function(k){ var w = writes[k]; if (!w.n && w.doneAt < Date.now() - 600000) delete writes[k]; });
       var newestRows = Object.keys(newestById).map(function(k){ return newestById[k]; });
       // A lead from a team phone carries [TM:1]. It is kept, visibly, in its
       // own list, and never reaches the one every figure is built from.
@@ -2380,14 +2387,30 @@ function saveNote(id){
   post({action:'update', key:KEY, id:id, notes:combined}, 'Saved ✓');
   if (!CRM_ENDPOINT) toast('Saved ✓');
 }
+/* ---- A tap must not be undone by a refresh ----
+   Jesse: "I'll press called and then it'll just go back to new, and I'll have
+   to press call again... I even just updated a price and it changed it back
+   to the old price." A save takes a few seconds to reach the sheet, and the
+   page refreshes every minute and whenever the tab comes back. A refresh
+   that set off before the save had landed brought the old row back, and the
+   page believed it over the tap. Now every card being saved is remembered:
+   a refresh that started before its save finished keeps what is on the
+   phone, and only a refresh that started afterwards can change it. */
+var writes = {};   // id -> { n: saves still on their way, doneAt: when the last one landed }
+function writeStart(id){ if (!id) return; var w = writes[id] || (writes[id] = { n: 0, doneAt: 0 }); w.n++; }
+function writeDone(id){ var w = writes[id]; if (!w) return; w.n = Math.max(0, w.n - 1); w.doneAt = Date.now(); }
+function writeGuarded(id, askedAt){ var w = writes[id]; return !!w && (w.n > 0 || w.doneAt > askedAt - 1500); }
+var OVERLAY = ['status', 'crmnotes', 'price', 'name', 'phone', 'email', 'address', 'zip', 'service', 'dogs', 'deodorize', 'notes', 'honored', 'manual', 'type', 'updated'];
+function writeId(body){ return !body ? '' : body.action === 'update' ? String(body.id || '') : body.action === 'lead' && body.lead && !/^(CONFIG|SPEND|VIEW|QVIEW)$/.test(String(body.lead.type || '')) ? String(body.lead.id || '') : ''; }
 function post(body, okMsg){
   if (!CRM_ENDPOINT) return;
   if (ME.role !== 'owner' && body && body.lead && (body.lead.type === 'CONFIG' || body.lead.type === 'SPEND')){ toast('Only the owner login can change settings'); return; }
   if (!body.key) body.key = KEY;   // every write from this page is signed; the backend trusts status and dates only when it is
+  var wid = writeId(body); writeStart(wid);
   fetch(CRM_ENDPOINT, {method:'POST', headers:{'Content-Type':'text/plain'}, body: JSON.stringify(body)})
     .then(function(r){ return r.json(); })
-    .then(function(d){ if (d && d.error === 'bad pin'){ badKey(); return; } toast(d.ok ? okMsg : 'Save failed'); })
-    .catch(function(){ toast('Save failed, check connection'); });
+    .then(function(d){ writeDone(wid); if (d && d.error === 'bad pin'){ badKey(); return; } toast(d.ok ? okMsg : 'Save failed'); })
+    .catch(function(){ writeDone(wid); toast('Save failed, check connection'); });
 }
 var editing = null;
 function toggleAdd(){
