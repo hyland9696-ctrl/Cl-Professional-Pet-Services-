@@ -38,8 +38,8 @@ async function toPrice(p){
       ok('and the box they tick says they understand it', /I understand service starts only once I put a card on file and accept the Terms of Service in my Sweep&Go account, and that if this is not done before you arrive on the morning of my first visit, my visit will be rescheduled\./.test(box), box);
       await p.click('label[for=qf2-tos] a'); await p.waitForTimeout(300);
       const tos = await txt(p, '#tos-modal');
-      ok('the Terms have a section 4, Before your first visit: card and Terms in Sweep&Go, before we arrive that morning, rescheduled at no charge', /4\. Before your first visit\. Service starts only after two steps are done in your Sweep&Go client account: a valid credit or debit card is on file, and you have accepted these Terms of Service there\./.test(tos) && /before we arrive on the morning of your first visit, we will have to reschedule that visit to the next available day on your route/.test(tos) && /There is no charge for a visit rescheduled for this reason\./.test(tos), tos.slice(0, 300));
-      ok('and the rest are renumbered through 9, with nothing lost', ['5. No contracts.', '6. Yard access.', '7. Weather & safety.', '8. Liability.', '9. Governing law.'].every(h => tos.indexOf(h) >= 0) && /3\. Billing\./.test(tos) && /2\. Quotes & pricing\./.test(tos));
+      ok('the Terms have a section 3, Before your first visit: card and Terms in Sweep&Go, before we arrive that morning, rescheduled at no charge', /3\. Before your first visit\. Service starts only after two steps are done in your Sweep&Go client account: a valid credit or debit card is on file, and you have accepted these Terms of Service there\./.test(tos) && /before we arrive on the morning of your first visit, we will have to reschedule that visit to the next available day on your route/.test(tos) && /There is no charge for a visit rescheduled for this reason\./.test(tos), tos.slice(0, 300));
+      ok('the merged Terms run 1 to 18, the Sweep&Go copy and the website copy in one', ['1. Our services.', '2. Quotes & pricing.', '4. Billing & payment.', '6. Promotions & discounts.', '8. Yard access.', '9. Weather & safety.', '10. Cancellation.', '11. Liability.', '15. Governing law.', '18. Agreement.'].every(h => tos.indexOf(h) >= 0) && /Last updated 12\/16\/2026/.test(await txt(p, '#tos-modal')) && /10% of the invoice amount/.test(tos) && !/\$10 per month until/.test(tos));
       await p.evaluate(() => qTos(false));
     }
     await p.check('#qf2-tos');
@@ -56,7 +56,7 @@ async function toPrice(p){
   {
     const p = await b.newPage({ viewport:{ width:390, height:844 } }); stubNetwork(p, {});
     await p.goto(ORIGIN + '/#terms'); await p.waitForTimeout(700);
-    ok('clpropetservices.com/#terms opens the full Terms (the emails and the gift page link there)', await p.isVisible('#tos-modal') && /4\. Before your first visit/.test(await txt(p, '#tos-modal')));
+    ok('clpropetservices.com/#terms opens the full Terms (the emails and the gift page link there)', await p.isVisible('#tos-modal') && /3\. Before your first visit/.test(await txt(p, '#tos-modal')));
     await p.close();
   }
 
