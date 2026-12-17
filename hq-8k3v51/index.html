@@ -808,6 +808,43 @@ var leads = [], views = [], qviews = [], waitlist = [], outarea = [], auths = {}
    after the password changes, brings the gate back. */
 var KEY = '';
 try { KEY = localStorage.getItem('clpps_key') || ''; } catch (e) {}
+/* This phone's own id: made once, sent with every signed request. The
+   script keeps a list of them, so the owner can approve or ban a device
+   (the script never sees an IP address; this is what it can tell apart).
+   It is not a secret and it survives Lock: a banned phone stays banned. */
+var DEV = '';
+try { DEV = localStorage.getItem('clpps_dev') || ''; } catch (e) {}
+if (!/^[a-f0-9]{32}$/.test(DEV)){
+  try { var dv = new Uint8Array(16); crypto.getRandomValues(dv); DEV = Array.prototype.map.call(dv, function(b){ return ('0' + b.toString(16)).slice(-2); }).join(''); } catch (e) { DEV = ''; for (var di = 0; di < 32; di++) DEV += Math.floor(Math.random() * 16).toString(16); }
+  try { localStorage.setItem('clpps_dev', DEV); } catch (e) {}
+}
+function devName(){
+  var u = navigator.userAgent || '', d = /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? 'Android' : /Windows/.test(u) ? 'Windows' : /Macintosh/.test(u) ? 'Mac' : /Linux/.test(u) ? 'Linux' : 'Device';
+  var b = /Edg\//.test(u) ? 'Edge' : /CriOS|Chrome\//.test(u) ? 'Chrome' : /FxiOS|Firefox\//.test(u) ? 'Firefox' : /Safari\//.test(u) ? 'Safari' : 'browser';
+  return d + ' ' + b;
+}
+function secMsg(d){
+  if (d && d.error === 'device') return 'The password is right, but this phone is not on the approved list yet. Corey has been told. Once he approves it, sign in again.';
+  if (d && d.lockdown) return 'Sign-in is paused for 30 minutes after too many wrong passwords. Phones that have signed in before still work.';
+  return 'This device has been locked out of the tracker. Ask Corey to unlock it.';
+}
+/* The script refused this device: nothing about customers stays on it. */
+function secRefused(d){ KEY = ''; try { wipePrivate(); } catch (e) {} needKey(secMsg(d)); }
+(function(){
+  if (!window.fetch) return; var plain = window.fetch;
+  window.fetch = function(u, o){
+    var mine = false;
+    try {
+      mine = !!CRM_ENDPOINT && typeof u === 'string' && u.indexOf(CRM_ENDPOINT) === 0;
+      if (mine && o && typeof o.body === 'string'){ var b = JSON.parse(o.body); if (b && typeof b === 'object' && b.key && !b.dev){ b.dev = DEV; b.devn = devName(); o = Object.assign({}, o, { body: JSON.stringify(b) }); } }
+      else if (mine && /[?&]key=/.test(u) && !/[?&]dev=/.test(u)) u += '&dev=' + DEV;
+    } catch (e) {}
+    var pr = plain.call(window, u, o);
+    if (mine) pr.then(function(r){ return r.clone().json(); }).then(function(d){ if (d && d.ok === false && (d.error === 'locked' || d.error === 'device')) secRefused(d); }).catch(function(){});
+    return pr;
+  };
+})();
+function exportAll(){ return fetch(CRM_ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action: 'exportall', key: KEY }) }).then(function(r){ return r.json(); }); }
 function needKey(msg){
   var g = document.getElementById('gate'); if (!g) return;
   g.style.display = 'flex';
@@ -843,11 +880,12 @@ function unlock(){
     .catch(function(){ return { ok: false, error: 'network' }; })
     .then(function(d){
       if (d && d.ok) return d;
-      if (d && d.error === 'bad pin') return d;
+      if (d && (d.error === 'bad pin' || d.error === 'locked' || d.error === 'device')) return d;
       return fetch(CRM_ENDPOINT + '?action=list&key=' + encodeURIComponent(pw) + '&days=1&_=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.json(); });
     })
     .then(function(d){
       finish();
+      if (d && (d.error === 'locked' || d.error === 'device')){ needKey(secMsg(d)); return; }
       if (d && d.error === 'bad pin'){ needKey('That password did not work. It is set in the Google script under TRACKER_KEY; ask Corey.'); return; }
       if (!d || !d.ok){ needKey('Could not reach the database to check it. Try again in a moment.'); return; }
       KEY = pw; try { localStorage.setItem('clpps_key', pw); } catch (e) {}
@@ -903,7 +941,7 @@ function numbersOpen(){
    that was already live looked as if it had not worked. BUILD is stamped
    into this file and into version.json by tools/stamp-assets.py; when the
    two differ, a bar across the top offers the reload. */
-var BUILD = 'dc4b8763';
+var BUILD = '5bf86052';
 function checkBuild(){
   try {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; })
@@ -951,7 +989,7 @@ function loadLeads(showToast, cb, isRetry, daysWanted){
     .catch(function(){ return { ok: false, error: 'network' }; });
   byPost.then(function(d){
       if (d && d.ok && d.leads) return d;
-      if (d && d.error === 'bad pin') return d;
+      if (d && (d.error === 'bad pin' || d.error === 'locked' || d.error === 'device')) return d;
       return fetch(CRM_ENDPOINT + '?action=list&key=' + encodeURIComponent(KEY) + '&days=' + days + '&_=' + Date.now(), { cache: 'no-store' })
         .then(function(r){ return r.json(); });
     })
@@ -6644,7 +6682,7 @@ function toggleTeam(force){
   teamOpen = force != null ? !!force : !teamOpen;
   var p = document.getElementById('teamPanel'); if (!p) return;
   p.style.display = teamOpen ? 'block' : 'none';
-  if (teamOpen){ teamPw = null; renderTeam(); teamCall({ action: 'users', op: 'list' }, function(d){ teamUsers = d.users; renderTeam(); }); teamCall({ action: 'activity', limit: 1500 }, function(d){ teamActs = d.rows; renderTeam(); }); }
+  if (teamOpen){ secCall({ op: 'list' }); teamPw = null; renderTeam(); teamCall({ action: 'users', op: 'list' }, function(d){ teamUsers = d.users; renderTeam(); }); teamCall({ action: 'activity', limit: 1500 }, function(d){ teamActs = d.rows; renderTeam(); }); }
 }
 function teamAdd(){
   var name = (document.getElementById('tm-name') || {}).value || '', role = (document.getElementById('tm-role') || {}).value || 'tech';
@@ -6657,7 +6695,50 @@ function teamOp(id, op, role){
   if (op === 'off' && !confirm('Turn off ' + u.name + '’s login? They are signed out on their next refresh.')) return;
   teamCall({ action: 'users', op: op, id: id, role: role }, function(d){ teamUsers = d.users; if (d.password) teamPw = { name: u.name, pw: d.password }; renderTeam(); });
 }
-var ACT_LABEL = { 'check-start': 'started the day', 'check-end': 'finished the day', update: 'changed a card', lead: 'added or saved a lead', setting: 'changed a setting', payremind: 'sent a statement', outreach: 'sent a note', refinvite: 'sent referral links', prepayinvite: 'sent pay-ahead offers', pricemove: 'sent price notices', blast: 'sent an email blast', sgsync: 'synced Sweep&Go', sgcreate: 'signed someone up in Sweep&Go', 'user-add': 'added a login', 'user-off': 'turned off a login', 'user-on': 'turned on a login', 'user-reset': 'made a new password', 'user-role': 'changed a role' };
+var ACT_LABEL = { tripwire: '\ud83d\udea8 tripwire', security: 'changed a security setting', 'check-start': 'started the day', 'check-end': 'finished the day', update: 'changed a card', lead: 'added or saved a lead', setting: 'changed a setting', payremind: 'sent a statement', outreach: 'sent a note', refinvite: 'sent referral links', prepayinvite: 'sent pay-ahead offers', pricemove: 'sent price notices', blast: 'sent an email blast', sgsync: 'synced Sweep&Go', sgcreate: 'signed someone up in Sweep&Go', 'user-add': 'added a login', 'user-off': 'turned off a login', 'user-on': 'turned on a login', 'user-reset': 'made a new password', 'user-role': 'changed a role' };
+/* ---- Security: the devices that sign in, bans, and the whitelist ----
+   Jesse: tripwires that lock a hacker out and tell us, a blacklist, and a
+   whitelist with his phone and Corey's on it. The script does the
+   watching; this is the owner's list of what it has seen. */
+var secData = null;
+function secCall(body, okMsg){
+  body.action = 'security'; body.key = KEY;
+  fetch(CRM_ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body) })
+    .then(function(r){ return r.json(); })
+    .then(function(d){ if (d && d.ok && d.devices){ secData = d; if (okMsg) toast(okMsg); } else if (body.op === 'list') secData = false; else toast(d && d.error && d.error !== 'bad pin' ? d.error : 'Not done'); renderTeam(); })
+    .catch(function(){ if (body.op === 'list'){ secData = false; renderTeam(); } else toast('No connection'); });
+}
+function secWhitelist(on){
+  if (on && !confirm('Turn the whitelist on? From now on ONLY approved devices can open the tracker, even with the right password. This phone is approved automatically. Approve Jesse\u2019s first, below.')){ renderTeam(); return; }
+  secCall({ op: 'whitelist', on: !!on }, on ? 'Whitelist on: approved devices only' : 'Whitelist off');
+}
+function secOp(id, op){
+  var d = (secData && secData.devices || []).filter(function(x){ return x.id === id; })[0]; if (!d) return;
+  var body = { op: op, id: id };
+  if (op === 'name'){ var v = prompt('A name for this device (like \u201cJesse\u2019s iPhone\u201d)', d.name || ''); if (v == null) return; body.name = v; }
+  if (op === 'ban' && !confirm('Ban this device? It is refused even with a correct password until you unban it.')) return;
+  if (op === 'forget' && !confirm('Remove this device from the list?')) return;
+  secCall(body, { approve: 'Approved', unapprove: 'No longer approved', ban: 'Banned', unban: 'Unbanned', forget: 'Removed', name: 'Named' }[op]);
+}
+function secHtml(){
+  var h = '<div id="sec-box" style="border-top:2px solid #e8efec;margin-top:4px;padding-top:10px;margin-bottom:12px;"><div style="font-weight:700;font-size:13px;margin-bottom:4px;">&#128737;&#65039; Security</div>';
+  if (secData == null) return h + '<div style="font-size:12px;color:#9aa5a0;">Loading&hellip;</div></div>';
+  if (secData === false) return h + '<div style="font-size:12.5px;color:#7a5c00;background:#FFF8E1;border-radius:10px;padding:9px 12px;">The tripwires and the device list switch on once the newest Code.gs is pasted and deployed.</div></div>';
+  var when = function(t){ var d = new Date(t); return isNaN(d) ? '' : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ' ' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); };
+  var btn = function(id, op, label, red){ return '<button onclick="secOp(\'' + jq(id) + '\',\'' + op + '\')" style="padding:4px 8px;min-height:30px;font-size:11.5px;' + (red ? 'color:#c0392b;' : '') + '">' + label + '</button>'; };
+  h += '<div style="font-size:11.5px;color:#707070;margin-bottom:6px;">Tripwires are always on: wrong passwords, bait doors, a login reaching for owner-only things, and one login pulling the whole list over and over. A trip bans the device, switches that login off and buzzes the phones.</div>';
+  if (secData.lockdown) h += '<div style="font-size:12.5px;color:#B3261E;background:#FDECEA;border-radius:10px;padding:8px 11px;margin-bottom:8px;"><strong>Lockdown:</strong> too many wrong passwords. For 30 minutes only devices that have signed in before can get in.</div>';
+  h += '<label style="display:flex;align-items:flex-start;gap:8px;background:#F3F8F5;border-radius:10px;padding:9px 12px;font-size:12.5px;margin-bottom:8px;"><input type="checkbox" id="sec-wl" ' + (secData.whitelist ? 'checked' : '') + ' onchange="secWhitelist(this.checked)" style="margin-top:2px;"><span><strong>Whitelist: approved devices only.</strong> With this on, a stolen password is useless on any other phone. A new phone shows up below as waiting until you approve it.</span></label>';
+  var ds = secData.devices || [];
+  h += ds.length ? ds.map(function(d){
+    var mine = d.id === secData.me, tag = d.ban ? '<span style="color:#B3261E;font-weight:700;">&#128683; banned' + (d.why && d.why !== 'owner' ? ' (' + esc(d.why) + ')' : '') + '</span>' : d.ok ? '<span style="color:#188663;font-weight:700;">&#10003; approved</span>' : (secData.whitelist ? '<span style="color:#7a5c00;font-weight:700;">&#9203; waiting</span>' : '<span style="color:#707070;">not approved yet</span>');
+    return '<div class="sec-dev" data-id="' + esc(d.id) + '" style="padding:6px 0;border-top:1px solid #f3f5f4;font-size:12.5px;"><div><strong>' + esc(d.name || d.ua || 'Device') + '</strong>' + (mine ? ' <span style="background:#E6F2ED;color:#0F6E56;border-radius:6px;padding:1px 6px;font-size:11px;font-weight:700;">this phone</span>' : '') + ' ' + tag + '</div>' +
+      '<div style="color:#707070;font-size:11.5px;">' + (d.who ? 'signed in as ' + esc(d.who) + ' &middot; ' : '') + (d.name && d.ua ? esc(d.ua) + ' &middot; ' : '') + 'last seen ' + esc(when(d.last)) + ' &middot; id ' + esc(d.id.slice(0, 6)) + '</div>' +
+      '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px;">' + (d.ban ? btn(d.id, 'unban', 'Unban') : (d.ok ? (mine && secData.whitelist ? '' : btn(d.id, 'unapprove', 'Un-approve')) : btn(d.id, 'approve', 'Approve')) + (mine ? '' : btn(d.id, 'ban', 'Ban', true))) + btn(d.id, 'name', 'Name') + (mine ? '' : btn(d.id, 'forget', 'Remove')) + '</div></div>';
+  }).join('') : '<div style="font-size:12px;color:#9aa5a0;">No devices seen yet. Each phone appears here the first time it opens the tracker after this update.</div>';
+  h += '<div style="font-size:11px;color:#707070;margin-top:8px;line-height:1.5;">Locked out by mistake? In the Google script editor, run <code>securityReset</code>: it turns the whitelist off and lifts every ban.</div>';
+  return h + '</div>';
+}
 function renderTeam(){
   var box = document.getElementById('team-body'); if (!box) return;
   var leadName = function(id){ var l = leads.filter(function(x){ return x.id === id; })[0]; return l ? l.name : ''; };
@@ -6672,13 +6753,14 @@ function renderTeam(){
       '<button onclick="teamOp(\'' + esc(u.id) + '\',\'' + (u.on ? 'off' : 'on') + '\')" style="padding:4px 8px;min-height:30px;font-size:11.5px;' + (u.on ? 'color:#c0392b;' : '') + '">' + (u.on ? 'Turn off' : 'Turn on') + '</button></span></div>';
   }).join('') : '<div style="font-size:12px;color:#9aa5a0;">Nobody yet besides you.</div>');
   h += '<div style="display:flex;gap:6px;margin:8px 0 12px;flex-wrap:wrap;"><input id="tm-name" placeholder="First name" style="flex:1 1 120px;padding:8px;border:1px solid #ddd;border-radius:8px;font-size:13px;font-family:inherit;min-width:0;"><select id="tm-role" style="min-height:38px;"><option value="tech">Tech</option><option value="office">Office</option></select><button class="copybtn" onclick="teamAdd()" style="background:#0F6E56;color:#fff;border-color:#0F6E56;">Add</button></div>';
+  h += secHtml();
   var acts = (teamActs || []).filter(function(a){ return !teamFilter || a.who === teamFilter; });
   var whos = {}; (teamActs || []).forEach(function(a){ whos[a.who] = 1; });
   h += '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><div style="font-weight:700;font-size:13px;">Activity</div><select onchange="teamFilter=this.value;renderTeam();" style="min-height:30px;font-size:11.5px;"><option value="">Everyone</option>' + Object.keys(whos).map(function(w){ return '<option' + (teamFilter === w ? ' selected' : '') + '>' + esc(w) + '</option>'; }).join('') + '</select></div>';
   h += teamActs == null ? '<div style="font-size:12px;color:#9aa5a0;">Loading&hellip;</div>' : (acts.length ? acts.slice(0, 80).map(function(a){
     var t = new Date(a.when), when = isNaN(t) ? a.when : t.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ' ' + t.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
     var who = leadName(a.id);
-    return '<div style="padding:4px 0;border-top:1px solid #f3f5f4;font-size:12px;"><span style="color:#707070;">' + esc(when) + '</span> <strong>' + esc(a.who) + '</strong> ' + esc(ACT_LABEL[a.action] || a.action) + (who ? ': ' + esc(who) : '') + (a.detail && /^check-/.test(a.action) ? '<div style="color:#555;font-size:11.5px;">' + esc(a.detail) + '</div>' : (a.detail && !who ? ' <span style="color:#707070;">' + esc(a.detail) + '</span>' : '')) + '</div>';
+    return '<div style="padding:4px 0;border-top:1px solid #f3f5f4;font-size:12px;"><span style="color:#707070;">' + esc(when) + '</span> <strong>' + esc(a.who) + '</strong> ' + esc(ACT_LABEL[a.action] || a.action) + (who ? ': ' + esc(who) : '') + (a.detail && /^(check-|tripwire)/.test(a.action) ? '<div style="color:#555;font-size:11.5px;">' + esc(a.detail) + '</div>' : (a.detail && !who ? ' <span style="color:#707070;">' + esc(a.detail) + '</span>' : '')) + '</div>';
   }).join('') : '<div style="font-size:12px;color:#9aa5a0;">Nothing logged yet.</div>');
   box.innerHTML = h;
 }

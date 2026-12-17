@@ -35,7 +35,7 @@ const { ok, done } = reporter();
   await p.click('.supply-row[data-k="spray"] button[aria-label^="One more"]'); await p.click('.supply-row[data-k="spray"] button[aria-label^="One more"]'); await p.click('.supply-row[data-k="spray"] button[aria-label^="One more"]');
   await p.clock.runFor(1500); await p.waitForTimeout(300);
   const inv = posts.filter(x => x.action === 'inventory');
-  ok('spray counts in whole bottles; three quick taps send one save with the last number, signed, and nothing else', /Spray: 3 bottles/.test(await card()) && inv.filter(x => x.item === 'spray').length === 1 && inv.find(x => x.item === 'spray').n === 3 && inv.find(x => x.item === 'bags').n === 1 && inv.every(x => x.key && Object.keys(x).sort().join() === 'action,item,key,n'), JSON.stringify(inv));
+  ok('spray counts in whole bottles; three quick taps send one save with the last number, signed, and nothing else', /Spray: 3 bottles/.test(await card()) && inv.filter(x => x.item === 'spray').length === 1 && inv.find(x => x.item === 'spray').n === 3 && inv.find(x => x.item === 'bags').n === 1 && inv.every(x => x.key && Object.keys(x).sort().join() === 'action,dev,devn,item,key,n'), JSON.stringify(inv));
   for (let i = 0; i < 5; i++) await p.click('.supply-row[data-k="bags"] button[aria-label^="One less"]');
   ok('a count never goes below zero', /Trash bags: 0 boxes · LOW/.test(await card()));
   answer = () => ({ ok: false, error: 'bad pin' });

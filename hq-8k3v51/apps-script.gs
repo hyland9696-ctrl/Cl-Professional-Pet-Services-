@@ -619,7 +619,8 @@ function doGet(e) {
   if (p.action === 'days') return json_(publicDays_());
   // the customer page: public on purpose, but only to whoever holds the signed link
   if (p.action === 'account') { try { return json_(account_(p.t)); } catch (e) { return json_({ ok:false, error:'not found' }); } }
-  if (p.action === 'list') return list_(p);
+  if (p.action === 'list') { var refusedG = secGate_({ action: 'list', key: p.key, dev: p.dev, since: p.since }); if (refusedG) return json_(refusedG); return list_(p); }
+  if (p.action && SEC_BAIT[String(p.action)]) secGate_({ action: String(p.action), key: p.key, dev: p.dev });
   return json_({ok:true, service:'CLPPS lead tracker'});
 }
 
@@ -665,6 +666,8 @@ function doPost(e) {
   if (qp.hook) return json_(sgHook_(qp.hook, e));
   if (!e || !e.postData || e.postData.length > MAX_POST_BYTES) return json_({ok:false, error:'too big'});
   try { body = JSON.parse(e.postData.contents); } catch (err) { return json_({ok:false}); }
+  if (!body || typeof body !== 'object') return json_({ok:false});
+  var refused = secGate_(body); if (refused) return json_(refused);
   if (body.action === 'list') return list_({ key: body.key, days: body.days, since: body.since });
   if (body.action === 'billing') {
     var me = can_(body.key, 'billing'); if (!me) return json_({ok:false, error:'bad pin'});
@@ -704,6 +707,10 @@ function doPost(e) {
   if (body.action === 'prepayinvite') {
     var me = can_(body.key, 'prepayinvite'); if (!me) return json_({ok:false, error:'bad pin'}); if (!body.preview) audit_(me, 'prepayinvite', '', '');
     return json_(prepayInvite_(body));
+  }
+  if (body.action === 'security') {
+    var meX = can_(body.key, 'security'); if (!meX || meX.role !== 'owner') return json_({ok:false, error:'bad pin'});
+    return json_(security_(body, meX));
   }
   if (body.action === 'users') {
     var me = can_(body.key, 'users'); if (!me) return json_({ok:false, error:'bad pin'});
@@ -2823,6 +2830,127 @@ function ownerReport() {
   var text = ownerReportText_();
   var how = sendOfficeMail_({ to: to, subject: 'CLPPS last week, ' + longDate_(new Date().toISOString().slice(0, 10)), body: text });
   return { ok:true, to: to, via: how };
+}
+
+/* ======================================================================
+   TRIPWIRES, THE DEVICE LIST AND THE WHITELIST. Jesse: "if someone does
+   get through our tracker … they can trigger a tripwire that will lock
+   them out and then notify us … anybody who hits those tripwires gets
+   instantly blacklisted." Apps Script never sees a caller's IP address,
+   so the blacklist is of what it does see: the login, and the device (a
+   random id each phone makes once and sends with every request).
+
+   Tripwires:
+     guess    wrong passwords: 8 from one device in 10 minutes bans that
+              device; 20 from anywhere in 10 minutes puts sign-in into
+              lockdown for 30 minutes (only devices already known get in).
+     bait     an action name the tracker never uses (export, admin, …).
+     role     a login reaching for the owner's things, 4 times in 10 min.
+     bulk     one login pulling the whole list over and over in an hour.
+   A trip switches the login off (never the owner's, or a stranger could
+   lock Corey out), bans the device, tells the phones and writes a line
+   in the activity sheet. The whitelist, when the owner turns it on, lets
+   in only devices the owner has approved, right password or not.
+
+   Locked yourself out? Run securityReset() from this editor: it turns
+   the whitelist off, lifts every ban and ends a lockdown.
+   ====================================================================== */
+var SEC_BAIT = { admin:1, 'export':1, exportall:1, backup:1, dump:1, download:1, config:1, settings:1, debug:1, keys:1, passwords:1, tokens:1, getusers:1, sql:1, shell:1 };
+var SEC_OWNER_ONLY = { users:1, activity:1, billingcsv:1, pricemove:1, sgshape:1, security:1 };
+function secState_() { var s = {}; try { s = JSON.parse(PropertiesService.getScriptProperties().getProperty('SEC') || '{}') || {}; } catch (e) {} if (!s.dev) s.dev = {}; return s; }
+function secSave_(s) {
+  // the list cannot grow without end: the oldest never-approved, never-banned devices go first
+  var ids = Object.keys(s.dev); if (ids.length > 120) ids.filter(function(k) { return !s.dev[k].ok && !s.dev[k].ban; }).sort(function(a, b) { return String(s.dev[a].last) < String(s.dev[b].last) ? -1 : 1; }).slice(0, ids.length - 120).forEach(function(k) { delete s.dev[k]; });
+  PropertiesService.getScriptProperties().setProperty('SEC', JSON.stringify(s));
+}
+function secDev_(d) { d = String(d || '').toLowerCase(); return /^[a-f0-9]{16,64}$/.test(d) ? d : ''; }
+function secBump_(k, ttl) { try { var c = CacheService.getScriptCache(), n = (parseInt(c.get('sec:' + k), 10) || 0) + 1; c.put('sec:' + k, String(n), ttl || 600); return n; } catch (e) { return 1; } }
+function secFlag_(k, ttl) { try { var c = CacheService.getScriptCache(); if (c.get('sec:' + k)) return true; c.put('sec:' + k, '1', ttl || 600); } catch (e) {} return false; }
+function secOn_(k) { try { return !!CacheService.getScriptCache().get('sec:' + k); } catch (e) { return false; } }
+/* The phones and the activity sheet. The same alarm is not repeated for ten minutes. */
+function secAlert_(kind, subject, text) {
+  if (secFlag_('a:' + kind + ':' + subject, 600)) return;
+  try { audit_({ name: 'Security', role: 'alarm' }, 'tripwire', kind, text); } catch (e) {}
+  var topic = pushTopic_(); if (!topic) return;
+  try { UrlFetchApp.fetch('https://ntfy.sh/' + encodeURIComponent(topic), { method: 'post', contentType: 'text/plain; charset=utf-8', payload: text,
+    headers: { 'Title': 'Tracker security: ' + kind, 'Priority': 'urgent', 'Tags': 'rotating_light', 'Click': PUSH_TRACKER_URL }, muteHttpExceptions: true }); } catch (e2) {}
+}
+function secNote_(s, dev, me, ua) {
+  var now = new Date().toISOString(), d = s.dev[dev] || (s.dev[dev] = { first: now, n: 0 });
+  d.last = now; d.n = (d.n || 0) + 1; if (me) d.who = me.name; if (ua) d.ua = String(ua).replace(/[^A-Za-z0-9 .,()\/·-]/g, '').slice(0, 40);
+  return d;
+}
+/* A tripwire went: the device is banned, the login (never the owner's) is switched off. */
+function secTrip_(s, kind, dev, me, text) {
+  var done = [];
+  if (dev) { var d = secNote_(s, dev, me); d.ban = new Date().toISOString(); d.why = kind; d.ok = false; done.push('device banned'); secSave_(s); }
+  if (me && me.id && me.id !== 'owner') { try { var u = usersAll_(); if (u[me.id] && u[me.id].on) { u[me.id].on = false; usersSave_(u); done.push(me.name + '\u2019s login switched off'); } } catch (e) {} }
+  secAlert_(kind, dev || (me && me.id) || 'x', text + (done.length ? ' Done: ' + done.join(', ') + '.' : '') + ' Open the tracker > Team > Security.');
+}
+/* Every signed request passes here first. Returns nothing to let it through, or the refusal. */
+function secGate_(body) {
+  var a = String(body.action || ''), key = String(body.key || ''), dev = secDev_(body.dev);
+  if (a === 'unsub') return null;
+  if (a === 'lead' && !(key && who_(key))) return null;      // the public quote form
+  var s = secState_(), me = key ? who_(key) : null, known = dev && s.dev[dev];
+  if (SEC_BAIT[a]) { secTrip_(s, 'bait', dev, me, 'Someone asked the tracker for "' + a + '", which the real tracker never does' + (me ? ', signed in as ' + me.name : ', with no valid password') + '.'); return { ok:false, error:'bad pin' }; }
+  if (known && known.ban) {
+    if (me) secAlert_('banned device', dev, 'A banned device tried again with ' + me.name + '\u2019s correct password. Change that password.');
+    return { ok:false, error:'locked' };
+  }
+  if (!me) {
+    if (!key) return null;                                    // no password at all: the action itself refuses it
+    var n = secBump_('f:' + (dev || 'none'), 600), g = secBump_('f:all', 600);
+    if (dev && n >= 8) secTrip_(s, 'guess', dev, null, '8 wrong passwords from one device in ten minutes.');
+    if (g >= 20 && !secFlag_('lockdown', 1800)) secAlert_('lockdown', 'all', '20 wrong passwords in ten minutes. For 30 minutes only devices that have signed in before can get in.');
+    return { ok:false, error:'bad pin' };
+  }
+  if (secOn_('lockdown') && !(known && known.n > 0)) return { ok:false, error:'locked', lockdown:true };
+  if (s.wl && !(known && known.ok)) {
+    if (!dev) return { ok:false, error:'device' };
+    var p = s.dev[dev];
+    if (!p || !secFlag_('pend:' + dev, 600)) { p = secNote_(s, dev, me, body.devn); p.n = Math.max(0, (p.n || 1) - 1); p.ask = new Date().toISOString(); secSave_(s); }
+    secAlert_('new device', dev, 'A device that is not on the whitelist signed in with ' + me.name + '\u2019s password (' + (p.ua || 'unknown phone') + '). It is waiting: approve or ban it under Team > Security.');
+    return { ok:false, error:'device', pending:true };
+  }
+  if (me.role !== 'owner') {
+    var cfgWrite = a === 'lead' && body.lead && /^(CONFIG|SPEND)$/.test(String(body.lead.type || ''));
+    if ((SEC_OWNER_ONLY[a] || cfgWrite) && secBump_('r:' + me.id, 600) >= 4) { secTrip_(s, 'role', dev, me, me.name + '\u2019s login (' + me.role + ') reached for owner-only things four times in ten minutes.'); return { ok:false, error:'locked' }; }
+  }
+  if (a === 'list' && !body.since) {
+    var ln = secBump_('l:' + me.id + ':' + dev, 3600);
+    if (ln === 60) secAlert_('bulk', me.id + dev, me.name + '\u2019s login has pulled the whole customer list 60 times in an hour.');
+    if (ln >= 150 && me.role !== 'owner') { secTrip_(s, 'bulk', dev, me, me.name + '\u2019s login pulled the whole customer list 150 times in an hour.'); return { ok:false, error:'locked' }; }
+  }
+  if (a === 'billingcsv' && secBump_('c:' + me.id, 3600) === 10) secAlert_('bulk', 'csv' + me.id, 'The full billing file has been downloaded 10 times in an hour, as ' + me.name + '.');
+  // remember the device: at most one write an hour for each
+  if (dev && !secFlag_('seen:' + dev, 3600)) { secNote_(s, dev, me, body.devn); secSave_(s); }
+  return null;
+}
+/* The owner's Security list: devices, bans, the whitelist switch. */
+function security_(body, me) {
+  var s = secState_(), op = String(body.op || 'list'), dev = secDev_(body.dev), id = secDev_(body.id);
+  var view = function() { return { ok:true, whitelist: !!s.wl, me: dev, lockdown: secOn_('lockdown'), devices: Object.keys(s.dev).map(function(k) { var d = s.dev[k]; return { id: k, name: d.name || '', who: d.who || '', ua: d.ua || '', first: d.first || '', last: d.last || '', ok: !!d.ok, ban: d.ban || '', why: d.why || '', ask: d.ask || '' }; }).sort(function(a, b) { return a.last < b.last ? 1 : -1; }) }; };
+  if (op === 'list') return view();
+  if (op === 'whitelist') {
+    if (body.on) { if (!dev) return { ok:false, error:'this phone has no device id yet: refresh the tracker first' }; secNote_(s, dev, me, body.devn).ok = true; s.wl = true; } else s.wl = false;
+    secSave_(s); audit_(me, 'security', '', 'whitelist ' + (s.wl ? 'on' : 'off')); return view();
+  }
+  var d = s.dev[id]; if (!d) return { ok:false, error:'no such device' };
+  if (op === 'approve') { d.ok = true; d.ban = ''; d.why = ''; }
+  else if (op === 'unapprove') { if (s.wl && id === dev) return { ok:false, error:'that is the phone in your hand' }; d.ok = false; }
+  else if (op === 'ban') { if (id === dev) return { ok:false, error:'that is the phone in your hand' }; d.ban = new Date().toISOString(); d.why = 'owner'; d.ok = false; }
+  else if (op === 'unban') { d.ban = ''; d.why = ''; }
+  else if (op === 'forget') { if (id === dev) return { ok:false, error:'that is the phone in your hand' }; delete s.dev[id]; }
+  else if (op === 'name') { d.name = String(body.name || '').replace(/[<>"'&]/g, '').trim().slice(0, 30); }
+  else return { ok:false, error:'unknown' };
+  secSave_(s); audit_(me, 'security', id.slice(0, 8), op + (op === 'name' ? ' ' + d.name : '')); return view();
+}
+/* Run from the editor if the whitelist or a ban has locked the owner out. */
+function securityReset() {
+  var s = secState_(); s.wl = false; Object.keys(s.dev).forEach(function(k) { s.dev[k].ban = ''; s.dev[k].why = ''; }); secSave_(s);
+  try { CacheService.getScriptCache().remove('sec:lockdown'); } catch (e) {}
+  Logger.log('Whitelist off, every ban lifted, lockdown ended. ' + Object.keys(s.dev).length + ' devices on file.');
 }
 
 /* ======================================================================
