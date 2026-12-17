@@ -300,6 +300,7 @@
       <button class="copybtn" onclick="toggleQR()" id="qrBtn">&#128241; Sign scans</button>
       <button class="copybtn" onclick="openTerritory()">&#128506;&#65039; Territory</button>
       <button class="copybtn owner-only" onclick="toggleTeam()" id="teamBtn">&#128101; Team</button>
+      <button class="copybtn owner-only" onclick="toggleCustReview()" id="crBtn">&#128203; Customer review</button>
       <button class="copybtn owner-only" onclick="toggleComp()" id="compBtn">&#128373;&#65039; Competitors</button>
       <button class="copybtn" onclick="toggleBlast()" id="blastBtn">&#9993;&#65039; Email</button>
       <button class="copybtn" onclick="toggleImport()" id="importBtn">&#11014;&#65039; Import</button>
@@ -314,6 +315,7 @@
       </div>
       </div>
     </div>
+    <div id="crPanel" class="owner-only" style="display:none;background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 5px rgba(0,0,0,0.07);"></div>
     <div id="compPanel" class="owner-only" style="display:none;background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 5px rgba(0,0,0,0.07);"></div>
     <div id="teamPanel" class="owner-only" style="display:none;background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 5px rgba(0,0,0,0.07);">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><div style="font-weight:800;font-size:15px;">&#128101; Team</div><button onclick="toggleTeam(false)" style="background:none;border:none;color:#707070;font-size:13px;cursor:pointer;font-family:inherit;min-height:40px;">Close</button></div>
@@ -901,7 +903,7 @@ function numbersOpen(){
    that was already live looked as if it had not worked. BUILD is stamped
    into this file and into version.json by tools/stamp-assets.py; when the
    two differ, a bar across the top offers the reload. */
-var BUILD = 'c0e8d54f';
+var BUILD = '41667a83';
 function checkBuild(){
   try {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; })
@@ -2146,13 +2148,13 @@ function fuParseRaw(crmnotes){
   // cx/cxr = cancelled on (date) and why. dr = why they said no, as a tag.
   // rb/rw = who referred them, and the date their referrer got the reward.
   var m = { date: '', att: 0, attDate: '', t1: '', cd: '', sd: '', qs: '', ic: '', src: '', sid: '', rv: '', qa: '', wb: '', mr: '',
-            cx: '', cxr: '', dr: '', rb: '', rw: '', rf: '', day: '', sv: '', em: '', noem: '', ll: '', sgid: '', pz: '', et: '', hh: '', sgc: '', qp: '', fe: '', we: '', pm: '', os: '', ss: '', aka: '', cm: '', pr: '', cf: '', wk: '', lr: '', rt: '', an: '', ng: '', ou: '', pl: '', ri: '', np: '', qc: '', sc: '', pp: '', be: '', cc: '', ta: '', text: '' };
+            cx: '', cxr: '', dr: '', rb: '', rw: '', rf: '', day: '', sv: '', em: '', noem: '', ll: '', sgid: '', pz: '', et: '', hh: '', sgc: '', qp: '', fe: '', we: '', pm: '', os: '', ss: '', aka: '', cm: '', pr: '', cf: '', wk: '', lr: '', rt: '', an: '', ng: '', ou: '', pl: '', ri: '', np: '', qc: '', sc: '', pp: '', be: '', cc: '', ta: '', cr: '', text: '' };
   // rf = the referral code the site saw (/?ref=code): a customer's own link.
   // day = the weekday this customer is serviced (mon..sun). sv = the save
   // offer made before the account closed: a date, or skip.
   // em = promotions emailed, tag@date, comma-separated. noem = asked not to be emailed.
   // ll = lat,lng from Sweep&Go's dispatch board; sgid = their client id. Both written by the nightly sync.
-  var re = /^\[(FU|ATT|TX|T1|CD|SD|QS|IC|SRC|SID|RV|QA|WB|WC|MR|CXR|CX|DR|RB|RW|TM|CAMP|AD|OW|BY|RF|DAY|SV|EM|NOEM|LL|SGID|PZ|ET|HH|SGC|QP|FE|WE|PM|OS|SS|AKA|CM|PR|CF|WK|LR|RT|AN|NG|OU|PL|RI|SC|PP|BE|NP|QC|CC|TA):([^\]]*)\]\s*/;
+  var re = /^\[(FU|ATT|TX|T1|CD|SD|QS|IC|SRC|SID|RV|QA|WB|WC|MR|CXR|CX|DR|RB|RW|TM|CAMP|AD|OW|BY|RF|DAY|SV|EM|NOEM|LL|SGID|PZ|ET|HH|SGC|QP|FE|WE|PM|OS|SS|AKA|CM|PR|CF|WK|LR|RT|AN|NG|OU|PL|RI|SC|PP|BE|NP|QC|CC|TA|CR):([^\]]*)\]\s*/;
   var hit;
   while ((hit = s.match(re))){
     if (hit[1] === 'FU') m.date = hit[2];
@@ -2209,7 +2211,8 @@ function fuParseRaw(crmnotes){
     else if (hit[1] === 'QC') m.qc = hit[2];                                 // quote check-in texted, date
     else if (hit[1] === 'NP') m.np = hit[2];
     else if (hit[1] === 'CC') m.cc = hit[2];                                 // card on file in Sweep&Go, date ticked
-    else if (hit[1] === 'TA') m.ta = hit[2];                                 // Terms accepted in Sweep&Go, date ticked                                 // neighbor promo texted, date
+    else if (hit[1] === 'TA') m.ta = hit[2];
+    else if (hit[1] === 'CR') m.cr = hit[2];                                 // customer review: drop~date or raise~date                                 // Terms accepted in Sweep&Go, date ticked                                 // neighbor promo texted, date
     else if (hit[1] === 'RI') m.ri = hit[2];                                 // referral link emailed, date
     else if (hit[1] === 'SC') m.sc = hit[2];
     else if (hit[1] === 'PP') m.pp = hit[2];
@@ -2262,7 +2265,7 @@ function fuCompose(m){
          (m.fe ? m.fe.split(',').map(function(x){ return '[FE:' + x + '] '; }).join('') : '') +
          (m.we ? m.we.split(',').map(function(x){ return '[WE:' + x + '] '; }).join('') : '') +
          (m.pm ? '[PM:' + m.pm + '] ' : '') +
-         (m.os ? '[OS:' + m.os + '] ' : '') + (m.ss ? '[SS:' + m.ss + '] ' : '') + (m.aka ? '[AKA:' + m.aka + '] ' : '') + (m.cm ? '[CM:' + m.cm + '] ' : '') + (m.pr ? '[PR:' + m.pr + '] ' : '') + (m.cf ? '[CF:' + m.cf + '] ' : '') + (m.wk ? '[WK:' + m.wk + '] ' : '') + (m.lr ? '[LR:' + m.lr + '] ' : '') + (m.rt ? '[RT:' + m.rt + '] ' : '') + (m.an ? '[AN:' + m.an + '] ' : '') + (m.ng ? '[NG:' + m.ng + '] ' : '') + (m.ou ? '[OU:' + m.ou + '] ' : '') + (m.pl ? '[PL:' + m.pl + '] ' : '') + (m.ri ? '[RI:' + m.ri + '] ' : '') + (m.np ? '[NP:' + m.np + '] ' : '') + (m.qc ? '[QC:' + m.qc + '] ' : '') + (m.cc ? '[CC:' + m.cc + '] ' : '') + (m.ta ? '[TA:' + m.ta + '] ' : '') + (m.sc ? '[SC:' + m.sc + '] ' : '') + (m.pp ? '[PP:' + m.pp + '] ' : '') + (m.be ? '[BE:' + m.be + '] ' : '') + (m.text || '');
+         (m.os ? '[OS:' + m.os + '] ' : '') + (m.ss ? '[SS:' + m.ss + '] ' : '') + (m.aka ? '[AKA:' + m.aka + '] ' : '') + (m.cm ? '[CM:' + m.cm + '] ' : '') + (m.pr ? '[PR:' + m.pr + '] ' : '') + (m.cf ? '[CF:' + m.cf + '] ' : '') + (m.wk ? '[WK:' + m.wk + '] ' : '') + (m.lr ? '[LR:' + m.lr + '] ' : '') + (m.rt ? '[RT:' + m.rt + '] ' : '') + (m.an ? '[AN:' + m.an + '] ' : '') + (m.ng ? '[NG:' + m.ng + '] ' : '') + (m.ou ? '[OU:' + m.ou + '] ' : '') + (m.pl ? '[PL:' + m.pl + '] ' : '') + (m.ri ? '[RI:' + m.ri + '] ' : '') + (m.np ? '[NP:' + m.np + '] ' : '') + (m.qc ? '[QC:' + m.qc + '] ' : '') + (m.cc ? '[CC:' + m.cc + '] ' : '') + (m.ta ? '[TA:' + m.ta + '] ' : '') + (m.cr ? '[CR:' + m.cr + '] ' : '') + (m.sc ? '[SC:' + m.sc + '] ' : '') + (m.pp ? '[PP:' + m.pp + '] ' : '') + (m.be ? '[BE:' + m.be + '] ' : '') + (m.text || '');
 }
 function removeLead(id){
   var l = leads.filter(function(x){ return x.id === id; })[0];
@@ -7281,6 +7284,87 @@ function settledActive(n, key){
   return n;
 }
 function activeSettled(){ return !!(billing && billing.last && jobsData); }
+/* ---- Customer review: who to let go, who to raise ----
+   Corey: "Do we have any customers we would like to eliminate from a
+   profitability perspective and or someone that is not paying? 125-130
+   recurring should be a full route." Jesse: "make a list of who we have
+   problems collecting money from and who we don't make a lot of money
+   from... I'll check mark everyone... who I want to get rid of or raise
+   prices." Three lists from what the tracker already knows: money owed or
+   a card failing, a long drive for one stop, and a price well under today's.
+   Each row has Let go / Raise price; the choice is saved on the card. */
+var crOpen = false;
+function toggleCustReview(force){
+  crOpen = typeof force === 'boolean' ? force : !crOpen;
+  var p = document.getElementById('crPanel'); if (!p) return;
+  p.style.display = crOpen ? 'block' : 'none';
+  if (crOpen){ if (!billing) loadBilling(false); if (!jobsData) loadJobs(false); renderCustReview(); p.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+}
+var CR_VPM = { 'weekly': 4.33, 'every other week': 2.17, 'biweekly': 2.17, 'twice a week': 8.67 };
+/* Extra miles one customer adds to their day's route: the day's loop with them, less the loop without. */
+function crExtraMiles(){
+  var rp = routePlan(), out = {};
+  Object.keys(rp.days).forEach(function(k){
+    var st = rp.days[k]; if (!st || !st.length) return;
+    var full = tour(st, rp.base.pt).miles;
+    st.forEach(function(x){ var rest = st.filter(function(y){ return y !== x; }); out[x.l.id] = (out[x.l.id] || 0) + Math.max(0, full - (rest.length ? tour(rest, rp.base.pt).miles : 0)); });
+  });
+  return out;
+}
+function crData(){
+  var active = leads.filter(function(l){ return isLead(l) && (l.status || 'new') === 'closed' && !/^GIFT ORDER/.test(String(l.notes || '')); });
+  var owe = {}, dec = {};
+  (billing && billing.unpaid || []).forEach(function(u){ owe[sgNormName(u.name)] = u; });
+  (billing && billing.declining || []).forEach(function(d){ dec[sgNormName(d.name)] = d; });
+  var find = function(map, l){ var ks = namesOf(l); for (var i = 0; i < ks.length; i++) if (map[ks[i]]) return map[ks[i]]; return null; };
+  var cut30 = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+  var pay = [], far = [], under = [], miles = {};
+  try { miles = crExtraMiles(); } catch (e) {}
+  active.forEach(function(l){
+    var fu = fuParse(l.crmnotes), u = find(owe, l), d = find(dec, l), why = [], score = 0;
+    if (u && u.owed >= 40){ why.push(money(u.owed) + ' owed' + (u.oldest ? ' since ' + shortDay(u.oldest) : '')); score += u.owed / 50 + (u.oldest && u.oldest < cut30 ? 3 : 0); }
+    else if (fu.ow){ why.push('$' + fu.ow + ' behind'); score += 2; }
+    if (d){ why.push('card declining since ' + shortDay(d.when)); score += 3; }
+    if (u && u.statuses && u.statuses.failed >= 2) { why.push(u.statuses.failed + ' failed charges'); score += 1; }
+    if (why.length && (score >= 3 || (u && u.oldest && u.oldest < cut30))) pay.push({ l: l, why: why, score: score });
+    var pp = parsePrice(l), vpm = CR_VPM[String(l.service || '').toLowerCase()], mi = miles[l.id];
+    if (pp && pp.isMo && vpm && mi >= 12){
+      var drive = mi / 25 * 60, onsite = 10, perHr = pp.amt / (vpm * (drive + onsite) / 60);
+      far.push({ l: l, why: ['adds ~' + Math.round(mi) + ' miles a visit (' + Math.round(mi * vpm) + ' a month)', money(pp.amt) + '/mo', '~' + money(perHr) + ' an hour once the drive is counted'], score: -perHr });
+    }
+    var g = null; try { g = tableGap(l); } catch (e) {}
+    if (g && g.gap >= 15) under.push({ l: l, why: ['pays ' + money(g.paid) + '/mo', 'today\u2019s price ' + money(g.table) + '/mo', money(g.gap) + '/mo under' + (g.paid < g.table * 0.5 ? ' (check the card: this may be a per-visit price)' : '')], score: g.gap });
+  });
+  var byScore = function(a, b){ return b.score - a.score; };
+  pay.sort(byScore); far.sort(byScore); under.sort(byScore);
+  var formerOwe = (billing && billing.unpaid || []).filter(function(u){ return !active.some(function(l){ return namesOf(l).indexOf(sgNormName(u.name)) >= 0; }); });
+  return { pay: pay, far: far, under: under, active: active.filter(function(l){ return isRecurring(l); }).length, formerOwe: formerOwe };
+}
+function crSet(id, v, on){
+  var l = leadById(id); if (!l) return;
+  var m = fuParse(l.crmnotes); m.cr = on ? v + '~' + new Date().toISOString().slice(0, 10) : ''; stampBy(m);
+  l.crmnotes = fuCompose(m); l.updated = new Date().toISOString(); saveLocal(); renderCustReview();
+  post({ action: 'update', key: KEY, id: id, notes: l.crmnotes }, on ? (v === 'drop' ? 'Marked: let go' : 'Marked: raise price') : 'Unmarked');
+}
+function renderCustReview(){
+  var box = document.getElementById('crPanel'); if (!box || !crOpen) return;
+  var head = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><div style="font-weight:800;font-size:15px;">&#128203; Customer review</div><button onclick="toggleCustReview(false)" style="background:none;border:none;color:#707070;font-size:13px;cursor:pointer;font-family:inherit;min-height:40px;">Close</button></div>';
+  if (!billing){ box.innerHTML = head + '<div style="font-size:12.5px;color:#707070;">Loading the billing from Sweep&amp;Go&hellip;</div>'; return; }
+  var D = crData(), marked = leads.filter(function(l){ return fuParse(l.crmnotes).cr; }), drop = marked.filter(function(l){ return /^drop/.test(fuParse(l.crmnotes).cr); }), raise = marked.filter(function(l){ return /^raise/.test(fuParse(l.crmnotes).cr); });
+  var row = function(r){ var cr = fuParse(r.l.crmnotes).cr, v = String(cr).split('~')[0], id = jq(r.l.id);
+    var cb = function(k, label){ return '<label style="display:inline-flex;align-items:center;gap:5px;margin-right:10px;min-height:36px;font-weight:600;"><input type="checkbox" class="cr-' + k + '" ' + (v === k ? 'checked' : '') + ' onchange="crSet(\'' + id + '\',\'' + k + '\', this.checked)" style="width:18px;height:18px;"> ' + label + '</label>'; };
+    return '<div class="cr-row" id="cr-' + esc(r.l.id) + '" style="border-top:1px solid #f1f3f2;padding:7px 0;font-size:12.5px;"><div><a href="#card-' + esc(r.l.id) + '" onclick="jumpToLead(\'' + id + '\');return false;" style="color:#0F6E56;font-weight:700;text-decoration:none;">' + esc(r.l.name || '(no name)') + '</a> <span style="color:#707070;">' + esc(townOf(zipOf(r.l), r.l)) + ' &middot; ' + esc(planLabel(r.l.service)) + (r.l.dogs ? ' &middot; ' + esc(dogsLabel(r.l.dogs)) : '') + '</span></div>' +
+      '<div style="color:#555;margin-top:2px;">' + r.why.map(esc).join(' &middot; ') + '</div><div style="margin-top:2px;">' + cb('drop', 'Let go') + cb('raise', 'Raise price') + '</div></div>'; };
+  var sec = function(title, sub, list){ return '<h4 style="font-size:13px;font-weight:800;margin:14px 0 2px;">' + title + ' <span style="font-weight:400;color:#707070;">(' + list.length + ')</span></h4><div style="font-size:11.5px;color:#707070;margin-bottom:4px;">' + sub + '</div>' + (list.length ? list.map(row).join('') : '<div style="font-size:12.5px;color:#707070;">Nobody.</div>'); };
+  box.innerHTML = head +
+    '<div style="font-size:12px;color:#555;line-height:1.5;margin-top:2px;">Corey&rsquo;s question: who to let go, and who is paying too little. ' + D.active + ' recurring customers now; he puts a full route at 125 to 130. Tick <strong>Let go</strong> or <strong>Raise price</strong>; it saves on their card and both owner logins see it.</div>' +
+    '<div id="cr-tally" style="background:#F3F8F5;border-radius:10px;padding:8px 11px;margin-top:8px;font-size:12.5px;font-weight:700;color:#0F6E56;">Marked so far: ' + drop.length + ' to let go' + (drop.length ? ' (' + drop.map(function(l){ return esc(l.name); }).join(', ') + ')' : '') + ' &middot; ' + raise.length + ' to raise' + (raise.length ? ' (' + raise.map(function(l){ return esc(l.name); }).join(', ') + ')' : '') + '</div>' +
+    sec('&#128179; Hard to collect from', 'Active customers with money owed for more than a month, or a card that keeps failing. From the Sweep&amp;Go billing.', D.pay) +
+    sec('&#128663; A long drive for one stop', 'Each adds 12 miles or more to their day&rsquo;s route. Dollars an hour counts the drive at 25 mph and 10 minutes in the yard.', D.far) +
+    sec('&#128176; Paying well under today&rsquo;s price', '$15 a month or more under what the price list would quote them now. The &ldquo;Money left on the table&rdquo; card under Numbers can send the price-change notice.', D.under) +
+    (D.formerOwe.length ? '<div style="font-size:11.5px;color:#707070;margin-top:12px;">Not on this list: ' + D.formerOwe.length + ' former customers still owe ' + money(D.formerOwe.reduce(function(a, u){ return a + u.owed; }, 0)) + ' between them. That is collections, not the route.</div>' : '');
+}
+
 /* ---- Competitors: a mystery-shop log ----
    Jesse: "test our competitors to see how fast they answer back and what
    their pricing is and how they answer and to see if it's automatic or
@@ -7538,10 +7622,10 @@ function renderEmp(){
 function settleRedraw(){ if (!activeSettled()) return; var a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return; try { render(); } catch (e) {} }
 function loadBilling(force){
   if (!CRM_ENDPOINT) return;
-  if (!force){ try { var c = JSON.parse(localStorage.getItem('clpps_billing') || 'null'); if (c && c.at && Date.now() - c.at < 3600000){ billing = c.data; renderBilling(); settleRedraw(); return; } } catch (e) {} }
+  if (!force){ try { var c = JSON.parse(localStorage.getItem('clpps_billing') || 'null'); if (c && c.at && Date.now() - c.at < 3600000){ billing = c.data; renderBilling(); if (crOpen) renderCustReview(); settleRedraw(); return; } } catch (e) {} }
   fetch(CRM_ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action: 'billing', key: KEY }) })
     .then(function(r){ return r.json(); })
-    .then(function(d){ if (d && d.ok && (d.months || d.empty)){ billing = d; try { localStorage.setItem('clpps_billing', JSON.stringify({ at: Date.now(), data: d })); } catch (e) {} renderBilling(); renderRisk(); renderDormant(); renderCash(); renderSchedule(); renderUnderTable(); renderRevenue(); renderDeo(); renderTerritory(); renderFoldSums(); renderGlance(); if (ownerOpen) renderOwner();  settleRedraw(); } })
+    .then(function(d){ if (d && d.ok && (d.months || d.empty)){ billing = d; try { localStorage.setItem('clpps_billing', JSON.stringify({ at: Date.now(), data: d })); } catch (e) {} renderBilling(); renderRisk(); renderDormant(); renderCash(); renderSchedule(); renderUnderTable(); renderRevenue(); renderDeo(); renderTerritory(); renderFoldSums(); renderGlance(); if (ownerOpen) renderOwner(); if (crOpen) renderCustReview(); settleRedraw(); } })
     .catch(function(){});
 }
 function billingKind(name){
@@ -8970,6 +9054,7 @@ function render(){
     empTile();
   document.getElementById('stats').classList.add('five');
   if (empOpen) renderEmp();
+  try { if (crOpen && !(document.activeElement && document.getElementById('crPanel').contains(document.activeElement))) renderCustReview(); } catch (e) {}
   try { var cpp = document.getElementById('compPanel'); if (compOpen && cpp && !(document.activeElement && cpp.contains(document.activeElement))) renderComp(); } catch (e) {}
   document.getElementById('chips').innerHTML = FILTERS.map(function(f){
     return '<button class="chip' + (filter === f.k ? ' on' : '') + '" onclick="setFilter(\'' + f.k + '\')">' + f.label +
