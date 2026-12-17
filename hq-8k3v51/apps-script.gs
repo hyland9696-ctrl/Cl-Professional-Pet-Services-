@@ -831,7 +831,7 @@ function doPost(e) {
   if (body.action === 'quota') {
     var me = can_(body.key, 'quota'); if (!me) return json_({ok:false, error:'bad pin'});
     var c = msCfg_();
-    return json_({ ok:true, office: !!c, from: c ? c.from : '', remaining: c ? MS_DAILY_LIMIT : 0 });
+    return json_({ ok:true, office: !!c, from: c ? c.from : '', remaining: c ? MS_DAILY_LIMIT : 0, ref: true });
   }
   if (body.action === 'blast') {
     var me = can_(body.key, 'blast'); if (!me) return json_({ok:false, error:'bad pin'}); audit_(me, 'blast', body.id || '', body.kind ? body.kind + (body.sub ? '-' + body.sub : '') : '');
@@ -3317,7 +3317,9 @@ function htmlEsc_(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').
 function fillBlastHtml_(html, r) {
   // {code}: the recipient's click code from the tracker, ten hex characters or nothing
   var code = /^[0-9a-f]{10}$/.test(String(r.code || '')) ? String(r.code) : '';
-  return fillBlast_(html, { first: htmlEsc_(String(r.first || '').trim() || 'there'), price: htmlEsc_(r.price), plan: htmlEsc_(r.plan) }).split('{code}').join(code);
+  // {ref}: the customer's own referral code (jesse-a1b), worked out by the tracker the same way refCode_ does
+  var ref = /^[a-z]{1,6}-[a-z0-9]{3}$/.test(String(r.ref || '')) ? String(r.ref) : '';
+  return fillBlast_(html, { first: htmlEsc_(String(r.first || '').trim() || 'there'), price: htmlEsc_(r.price), plan: htmlEsc_(r.plan) }).split('{code}').join(code).split('{ref}').join(ref);
 }
 function blastImages_(list) {
   var out = [];
@@ -3357,7 +3359,7 @@ function blast_(body) {
   // a test goes to the office mailbox only, and stamps nobody
   if (body.test) {
     var c = msCfg_();
-    try { mail(c.from, { first: String(body.testFirst || 'Jesse').slice(0, 30) }); } catch (e) { return { ok:false, error: String(e && e.message || e).slice(0, 160) }; }
+    try { mail(c.from, { first: String(body.testFirst || 'Jesse').slice(0, 30), ref: String(body.testRef || '') }); } catch (e) { return { ok:false, error: String(e && e.message || e).slice(0, 160) }; }
     return { ok:true, test:true, to: c.from };
   }
   var sent = [], failed = [], stamp = '[EM:' + tag + '@' + new Date().toISOString().slice(0, 10) + '] ';

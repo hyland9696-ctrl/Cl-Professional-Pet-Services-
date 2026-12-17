@@ -941,7 +941,7 @@ function numbersOpen(){
    that was already live looked as if it had not worked. BUILD is stamped
    into this file and into version.json by tools/stamp-assets.py; when the
    two differ, a bar across the top offers the reload. */
-var BUILD = '5bf86052';
+var BUILD = 'c1602cce';
 function checkBuild(){
   try {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; })
@@ -4457,14 +4457,14 @@ function toggleBlast(){
 /* Customer emails leave only as the office mailbox through Microsoft. The
    script says whether that is connected; until it is, every send button
    is off and says why, so nothing ever goes out from a Gmail address. */
-var officeMail = null, officeFrom = '', officeChecking = false;
+var officeMail = null, officeFrom = '', officeChecking = false, officeRef = false;   // officeRef: the script can put {ref} into a designed email
 var NO_OFFICE_TEXT = 'Customer emails are off: the office mailbox is not connected yet (Corey\u2019s Microsoft setup). Nothing is ever sent from a Gmail address.';
 function checkOfficeMail(cb){
   if (!CRM_ENDPOINT || !KEY){ if (cb) cb(); return; }
   if (officeChecking) return; officeChecking = true;
   fetch(CRM_ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action: 'quota', key: KEY }) })
     .then(function(r){ return r.json(); })
-    .then(function(d){ officeChecking = false; officeMail = !!(d && d.ok && d.office); officeFrom = d && d.from ? String(d.from) : ''; if (cb) cb(); })
+    .then(function(d){ officeChecking = false; officeMail = !!(d && d.ok && d.office); officeFrom = d && d.from ? String(d.from) : ''; officeRef = !!(d && d.ref); if (cb) cb(); })
     .catch(function(){ officeChecking = false; officeMail = null; if (cb) cb(); });
 }
 function renderOfficeMail(){
@@ -4510,6 +4510,23 @@ var EMAIL_DESIGNS = [
     boxTitle: 'The plan for your yard',
     rows: '\u2744\ufe0f | Monday may be a snow day | If the roads are not safe for our crew, we will not be able to run Monday\u2019s route.\n\ud83d\udcc5 | We will catch your yard up | Any visit we miss on Monday will be made up the next day, or as soon as we can during the week. Your yard will be taken care of.\n\u2705 | The rest of the week | Tuesday through Friday we plan to run as usual, with the catch-up visits fitted in. If the weather changes that, we will let you know.\n\ud83d\udcf1 | Nothing you need to do | You do not need to be home, and there is no change to your bill. Questions? Call or text us at (636) 375-4342.',
     close: 'Thank you for your patience. Stay warm, and give the dogs a pat from us.' },
+  /* Friends, Family & Neighbors. Jesse: "you get 10% off a month, and your
+     neighbor gets their initial for free and 10% off for them too … stack
+     it up to five." The terms are the referral program's as the site
+     states them (10% for 3 months each, $40 initial waived, up to 5).
+     {ref} is each customer's own referral code: the link in the email is
+     theirs, and the button opens a page that helps them share it. */
+  { key: 'ffn26', name: '&#127969; Friends, Family &amp; Neighbors discount', hero: 'ffn-2026.gif', heroAlt: 'Friends, Family and Neighbors Discount. 10% off your bill for every neighbor who joins, up to five: 50% off.',
+    accent: '#0F6E56', soft: '#F1FAF5', line: '#C9E8D8',
+    groups: ['active'], refBox: true,
+    cta: { label: 'Share my link', url: 'https://clpropetservices.com/refer/?c={ref}&utm_source=email&utm_campaign=ffn26' },
+    why: 'You are getting this because you are a customer of ours.',
+    subject: '{first}, share us with a neighbor and you both save 10%',
+    head: 'Share the clean yard, {first}',
+    intro: 'Most of our favorite customers came from someone like you telling a friend. So we made it worth your while. With our Friends, Family & Neighbors Discount, every person you send our way takes 10% off your bill, and they get a deal of their own.',
+    boxTitle: 'How it works',
+    rows: '\ud83d\udd17 | Share your personal link | It is right below, and it is yours alone. Text it, email it, or post it in the neighborhood group.\n\ud83c\udfe1 | They get a clean start | Their $40 initial clean is free, plus 10% off their first 3 months.\n\ud83d\udcb8 | You save 10% too | 10% off your bill for 3 months, for each one who starts service.\n\ud83d\udd90\ufe0f | Stack it up to five | Five friends, family or neighbors at once is 50% off your bill.',
+    close: 'Thank you for trusting us with your yard. We would love to take care of the people you care about, too.' },
   /* The Cyber Monday flyer. The picture is Jesse's own; the button and the
      picture both go to the sign-up page, tagged so the tracker knows the
      email brought them. */
@@ -4617,6 +4634,10 @@ function designHtml(d, w, heroSrc){
     (rowHtml ? '<tr><td class="de-pad" style="padding:8px 40px 8px 40px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="' + d.soft + '" style="background-color:' + d.soft + ';border:1px solid ' + d.line + ';border-radius:12px;"><tr><td style="padding:20px 20px 22px 20px;">' +
       '<div style="' + F + 'font-size:12px;line-height:16px;letter-spacing:2px;font-weight:bold;color:' + d.accent + ';text-transform:uppercase;padding-bottom:14px;">' + esc(d.boxTitle) + '</div>' +
       '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">' + rowHtml + '</table></td></tr></table></td></tr>' : '') +
+    (d.refBox ? '<tr><td class="de-pad" style="padding:14px 40px 2px 40px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:2px dashed ' + d.accent + ';border-radius:12px;"><tr><td align="center" style="padding:16px 14px;' + F + '">' +
+      '<div style="font-size:12px;line-height:16px;letter-spacing:2px;font-weight:bold;color:' + d.accent + ';text-transform:uppercase;">Your personal link</div>' +
+      '<div style="font-size:19px;line-height:28px;font-weight:bold;padding-top:6px;"><a href="https://clpropetservices.com/?ref={ref}" style="color:#2b2b2b;text-decoration:none;">clpropetservices.com/?ref={ref}</a></div>' +
+      '<div style="font-size:13px;line-height:19px;color:#707070;padding-top:6px;">Anyone who signs up through it is counted for you automatically.</div></td></tr></table></td></tr>' : '') +
     '<tr><td class="de-pad" style="padding:18px 40px 6px 40px;">' + para(w.close) + '<p style="margin:14px 0 0;' + S + 'font-size:18px;line-height:26px;font-style:italic;color:#2b2b2b;">&mdash; The CL Professional Pet Services team</p></td></tr>' +
     '<tr><td class="de-pad" align="center" style="padding:22px 40px 30px 40px;"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="' + (d.cta ? d.accent : '#188663') + '" style="background-color:' + (d.cta ? d.accent : '#188663') + ';border-radius:30px;"><a href="' + esc(d.cta ? designLink(d.cta.url) : 'sms:+16363754342') + '" style="display:inline-block;padding:' + (d.cta ? '15px 34px' : '13px 30px') + ';' + F + 'font-size:' + (d.cta ? '17px' : '16px') + ';line-height:20px;font-weight:bold;color:#FFFFFF;text-decoration:none;">' + esc(d.cta ? d.cta.label : 'Text us: (636) 375-4342') + '</a></td></tr></table>' +
       (d.cta ? '<div style="' + F + 'font-size:13px;line-height:20px;color:#707070;padding-top:10px;">or call or text <a href="tel:+16363754342" style="color:#0F6E56;text-decoration:none;font-weight:bold;">(636) 375-4342</a></div>' : '') + '</td></tr>' +
@@ -4642,7 +4663,7 @@ function designAudience(){
 function designPreview(){
   var fr = document.getElementById('de-preview'); if (!fr) return;
   var d = designOf(), w = designWords(), a = designAudience(), first = a.list[0] ? blastFields(a.list[0]).first : 'Jesse';
-  fr.srcdoc = fillBlast(designHtml(d, w, '/email/' + d.hero), { first: esc(first) }).split('{code}').join('');
+  fr.srcdoc = fillBlast(designHtml(d, w, '/email/' + d.hero), { first: esc(first) }).split('{code}').join('').split('{ref}').join(a.list[0] ? refCode(a.list[0]) : 'jesse-a1b');
   renderDesignStats();
   var btn = document.getElementById('de-send'), tb = document.getElementById('de-test'), ok = !!(w.subject && w.head) && officeMail === true && !blastBusy;
   var onlyActive = Object.keys(designGroups).filter(function(k){ return designGroups[k]; }).join() === 'active';
@@ -4670,18 +4691,19 @@ function designSend(test){
   if (officeMail !== true){ toast(NO_OFFICE_TEXT); return; }
   if (!w.subject || !w.head) return;
   if (designHtml(d, w, 'cid:hero').length > 14000){ st.innerHTML = '<strong style="color:#b45309;">That is too many words for one email. Shorten the notice a little and try again.</strong>'; return; }
+  if (d.refBox && !officeRef){ st.innerHTML = '<strong style="color:#b45309;">This email puts each customer\u2019s own referral link in. That needs the newest Code.gs pasted and deployed first; nothing was sent.</strong>'; return; }
   var base = { action: 'blast', key: KEY, tag: d.key, subject: w.subject, html: designHtml(d, w, 'cid:hero'), images: [{ cid: 'hero', url: 'https://clpropetservices.com/email/' + d.hero }] };
   var call = function(extra){ var b = {}; Object.keys(base).forEach(function(k){ b[k] = base[k]; }); Object.keys(extra).forEach(function(k){ b[k] = extra[k]; }); return fetch(CRM_ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(b) }).then(function(r){ return r.json(); }); };
   if (test){
     blastBusy = true; st.textContent = 'Sending the test…';
-    call({ test: true, testFirst: 'Jesse' }).then(function(r){ blastBusy = false; designPreview(); st.innerHTML = r && r.ok ? '<strong style="color:#0F6E56;">Test sent to ' + esc(r.to || 'the office mailbox') + '.</strong> Open it in Outlook and on your phone before sending to everyone.' : '<strong style="color:#b45309;">The test did not send: ' + esc(r && r.error || 'no answer') + '</strong>' + (r && /nothing to send|bad pin/.test(r.error || '') ? '' : ' If this says the picture was not found, the site has not finished publishing it yet; wait a minute and try again.'); })
+    call({ test: true, testFirst: 'Jesse', testRef: a.list[0] ? refCode(a.list[0]) : 'jesse-a1b' }).then(function(r){ blastBusy = false; designPreview(); st.innerHTML = r && r.ok ? '<strong style="color:#0F6E56;">Test sent to ' + esc(r.to || 'the office mailbox') + '.</strong> Open it in Outlook and on your phone before sending to everyone.' : '<strong style="color:#b45309;">The test did not send: ' + esc(r && r.error || 'no answer') + '</strong>' + (r && /nothing to send|bad pin/.test(r.error || '') ? '' : ' If this says the picture was not found, the site has not finished publishing it yet; wait a minute and try again.'); })
       .catch(function(){ blastBusy = false; designPreview(); st.innerHTML = '<strong style="color:#b45309;">The test did not send: no connection.</strong>'; });
     return;
   }
   if (!a.list.length) return;
   if (!confirm('Send “' + fillBlast(w.subject, blastFields(a.list[0])) + '” to ' + a.list.length + ' ' + (a.list.length === 1 ? 'person' : 'people') + ' now? Each gets their own email from ' + (officeFrom || 'the office mailbox') + '.')) return;
   blastBusy = true; designPreview();
-  var todo = a.list.map(function(l){ var f = blastFields(l); f.code = designCode(l, d); return f; }), i = 0, sent = 0, failed = [], stopped = false, today = new Date().toISOString().slice(0, 10);
+  var todo = a.list.map(function(l){ var f = blastFields(l); f.code = designCode(l, d); f.ref = refCode(l); return f; }), i = 0, sent = 0, failed = [], stopped = false, today = new Date().toISOString().slice(0, 10);
   var next = function(){
     if (i >= todo.length || stopped){
       blastBusy = false; saveLocal(); render(); designPreview();

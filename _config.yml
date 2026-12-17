@@ -10,3 +10,6 @@ exclude:
   - package.json
   - package-lock.json
   - node_modules
+  # the backend script: sent to the office directly, never published on the site
+  - hq-8k3v51/apps-script.gs
+  - hq-8k3v51/code.txt

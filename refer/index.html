@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Share your link | CL Professional Pet Services</title>
+<link rel="icon" href="/images/logo.png">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;background:#F3EEE6;color:#2b2b2b}
+  .wrap{max-width:560px;margin:0 auto;padding:16px}
+  .card{background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 2px 12px rgba(0,0,0,.08)}
+  .hero{display:block;width:100%;height:auto;background:#0F6E56}
+  .pad{padding:22px 22px 26px}
+  h1{font-family:Georgia,'Times New Roman',serif;font-size:27px;line-height:1.2;color:#0F6E56;margin:0 0 8px}
+  p{font-size:16px;line-height:1.55;margin:0 0 12px;color:#3b3b3b}
+  .link{border:2px dashed #0F6E56;border-radius:12px;padding:14px;text-align:center;margin:16px 0;animation:glow 2.4s ease-in-out infinite}
+  .link small{display:block;font-size:11.5px;letter-spacing:.16em;font-weight:800;color:#0F6E56;text-transform:uppercase}
+  .link b{display:block;font-size:16px;margin-top:6px;overflow-wrap:anywhere}
+  @keyframes glow{0%,100%{box-shadow:0 0 0 0 rgba(255,210,63,0)}50%{box-shadow:0 0 0 7px rgba(255,210,63,.45)}}
+  .btns{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .btn{display:flex;align-items:center;justify-content:center;gap:6px;min-height:52px;border-radius:26px;border:0;font-size:16px;font-weight:800;font-family:inherit;text-decoration:none;cursor:pointer;background:#E6F2ED;color:#0F6E56}
+  .btn.main{grid-column:1 / -1;background:#FFD23F;color:#0A4F3E;box-shadow:0 4px 0 #D9A400;font-size:18px;animation:bob 1.8s ease-in-out infinite}
+  @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+  .steps{list-style:none;padding:0;margin:18px 0 0}
+  .steps li{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid #eef2f0;font-size:15px;line-height:1.45;opacity:0;animation:rise .6s ease forwards}
+  .steps li:nth-child(2){animation-delay:.15s}.steps li:nth-child(3){animation-delay:.3s}.steps li:nth-child(4){animation-delay:.45s}
+  .steps span{font-size:24px;line-height:1.1}
+  @keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+  .fine{font-size:12.5px;color:#707070;line-height:1.5;margin-top:16px}
+  .foot{text-align:center;font-size:13px;color:#707070;padding:16px}
+  .foot a{color:#0F6E56;font-weight:700;text-decoration:none}
+  #said{min-height:20px;text-align:center;font-size:13.5px;font-weight:700;color:#0F6E56;margin-top:10px}
+  @media (prefers-reduced-motion:reduce){.link,.btn.main,.steps li{animation:none;opacity:1}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <img class="hero" src="/email/ffn-2026.gif" width="900" height="645" alt="Friends, Family and Neighbors Discount. 10% off your bill for every neighbor who joins, up to five.">
+    <div class="pad">
+      <h1>Share the clean yard</h1>
+      <p>Send your link to a friend, a family member or a neighbor. When they start service, you both save.</p>
+      <div id="has">
+        <div class="link"><small>Your personal link</small><b id="lk"></b></div>
+        <div class="btns">
+          <button class="btn main" id="b-share">&#128228; Share my link</button>
+          <a class="btn" id="b-text">&#128172; Text it</a>
+          <a class="btn" id="b-mail">&#9993;&#65039; Email it</a>
+          <button class="btn" id="b-copy" style="grid-column:1 / -1;">&#128203; Copy the link</button>
+        </div>
+        <div id="said" aria-live="polite"></div>
+      </div>
+      <div id="none" style="display:none;">
+        <p><strong>Want your own link?</strong> Call or text us at <a href="tel:+16363754342" style="color:#0F6E56;font-weight:700;">(636) 375-4342</a> and we will send it over.</p>
+      </div>
+      <ul class="steps">
+        <li><span>&#127969;</span><div><strong>They get a clean start.</strong> Their $40 initial clean is free, plus 10% off their first 3 months.</div></li>
+        <li><span>&#128184;</span><div><strong>You save 10% too.</strong> 10% off your bill for 3 months, for each one who starts service.</div></li>
+        <li><span>&#128400;&#65039;</span><div><strong>Stack it up to five.</strong> Five at once is 50% off your bill.</div></li>
+        <li><span>&#9989;</span><div><strong>Nothing to track.</strong> Anyone who signs up through your link is counted for you automatically.</div></li>
+      </ul>
+      <div class="fine">The discount starts when the person you referred begins recurring service, and is taken off your invoices. See our <a href="/#terms" style="color:#0F6E56;">Terms of Service</a>.</div>
+    </div>
+  </div>
+  <div class="foot">CL Professional Pet Services LLC &middot; St. Peters, MO<br><a href="tel:+16363754342">(636) 375-4342</a> &middot; <a href="/">clpropetservices.com</a></div>
+</div>
+<script>
+(function(){
+  var c = (location.search.match(/[?&]c=([a-z]{1,6}-[a-z0-9]{3})(?:&|$)/) || [])[1];
+  if (!c){ document.getElementById('has').style.display = 'none'; document.getElementById('none').style.display = 'block'; return; }
+  var url = 'https://clpropetservices.com/?ref=' + c;
+  var msg = 'We use CL Professional Pet Services to scoop our yard and love them. Use my link and your $40 first clean is free, plus 10% off your first 3 months: ' + url;
+  document.getElementById('lk').textContent = 'clpropetservices.com/?ref=' + c;
+  var said = function(t){ document.getElementById('said').textContent = t; };
+  var copy = function(){
+    var done = function(){ said('Copied. Paste it anywhere.'); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, function(){ said(url); });
+    else { var t = document.createElement('textarea'); t.value = url; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); done(); } catch (e) { said(url); } t.remove(); }
+  };
+  document.getElementById('b-copy').onclick = copy;
+  document.getElementById('b-share').onclick = function(){
+    if (navigator.share) navigator.share({ title: 'CL Professional Pet Services', text: msg }).catch(function(){});
+    else copy();
+  };
+  document.getElementById('b-text').href = 'sms:?&body=' + encodeURIComponent(msg);
+  document.getElementById('b-mail').href = 'mailto:?subject=' + encodeURIComponent('A clean yard, and a deal for you') + '&body=' + encodeURIComponent(msg);
+})();
+</script>
+</body>
+</html>
