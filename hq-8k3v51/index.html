@@ -903,7 +903,7 @@ function numbersOpen(){
    that was already live looked as if it had not worked. BUILD is stamped
    into this file and into version.json by tools/stamp-assets.py; when the
    two differ, a bar across the top offers the reload. */
-var BUILD = '66e03bcd';
+var BUILD = 'dc4b8763';
 function checkBuild(){
   try {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; })
@@ -7633,7 +7633,7 @@ function empMonths(){
       return '<tr><td style="' + td + 'text-align:left;font-weight:700;">' + MONTH_NAMES[parseInt(p[1], 10) - 1] + ' ' + p[0] + '</td><td style="' + td + 'font-weight:700;">' + x.n.toLocaleString() + '</td><td style="' + td + '">' + (x.d || '&ndash;') + '</td><td style="' + td + '">' + (x.med ? x.med : '&ndash;') + '</td><td style="' + td + '">' + (x.rev ? money(x.rev) : '&ndash;') + '</td><td style="' + td + '">' + (x.rev && hrs ? money(x.rev / hrs) : '&ndash;') + '</td><td style="' + td + '">' + (x.mi ? x.mi.toLocaleString() : '&ndash;') + '</td><td style="' + td + '">' + x.sk + '</td></tr>'; }).join('') + '</table></div>';
 }
 function empRange(n){ empDays = n; renderEmp(); }
-function renderEmp(){
+function renderEmpCore(){
   var box = document.getElementById('empPanel'); if (!box) return;
   var head = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><div style="font-weight:800;font-size:15px;">&#128119; ' + esc(EMP_FIRST) + '&rsquo;s numbers</div><button onclick="toggleEmp(false)" style="background:none;border:none;color:#707070;font-size:13px;cursor:pointer;font-family:inherit;min-height:40px;">Close</button></div>';
   if (!jobsData){ box.innerHTML = head + '<div class="sub" style="font-size:12.5px;color:#707070;">Loading the visits from Sweep&amp;Go&hellip;</div>'; return; }
@@ -7668,6 +7668,215 @@ function renderEmp(){
   h += empMonths();
   h += '<div style="font-size:11px;color:#707070;margin-top:10px;line-height:1.5;">Stops, minutes, dollars and skips are what was actually done, from Sweep&amp;Go&rsquo;s visits report. Hours and dollars an hour run from the first stop&rsquo;s start to the last stop&rsquo;s end, so the drive out and home is not in them. *Route distance is Sweep&amp;Go&rsquo;s plan for the day&rsquo;s route, not a record of what was driven, and may be in kilometres. A stop with no start and end time counts as a stop but not toward minutes.</div>';
   box.innerHTML = h;
+}
+/* ---- Jesse's new-customer bonus ----
+   Jesse: "a monthly tally of how many active new customers we got … my boss
+   is going to make it so you can export a quarterly breakdown … and pay me
+   that as a bonus." Corey's rules, as agreed on 17 Dec 2026:
+   - every new customer counts, recurring plans AND one-time cleanups, on
+     the day they started (the Active date, or Sweep&Go's start date) - a
+     one-time job on its visit date;
+   - a recurring customer has to stay 30 days; one who leaves sooner drops
+     off (or, if the quarter was already paid, comes off the next one);
+   - they must be in Sweep&Go with money received, so nothing counts on a
+     card being ticked alone;
+   - a customer coming back is a win-back, not a new customer;
+   - only the owner sets the amount, marks a quarter paid or fixes a start
+     date. A paid quarter is frozen: its list is saved with the payment. */
+var BONUS_FROM = 2026, bonusYear = null, bonusOpenMonth = '';
+function bonusRate(){ var v = parseFloat(config.bonus_rate && config.bonus_rate.value); return v > 0 ? v : 0; }
+function bonusPaid(q){ var c = config['bonus_paid_' + q]; if (!c || !c.value) return null; try { var o = JSON.parse(c.value); return o && o.at ? o : null; } catch (e) { return null; } }
+function bonusQ(d){ return d.slice(0, 4) + '-Q' + (Math.floor((parseInt(d.slice(5, 7), 10) - 1) / 3) + 1); }
+function bonusAdd(d, n){ var t = new Date(d + 'T12:00:00'); t.setDate(t.getDate() + n); return t.toISOString().slice(0, 10); }
+function bonusFmt(d){ var p = String(d).split('-'); return p.length < 3 ? d : MONTH_NAMES[parseInt(p[1], 10) - 1] + ' ' + parseInt(p[2], 10); }
+/* First money received from this customer, from the billing sheet: '' none, null = cannot tell yet. */
+function bonusMoney(l){
+  var be = billedElsewhere(l); if (be && be.how === 'qbo') return 'qbo';
+  if (!billing) return null;
+  var keys = namesOf(l); if (be && be.how === 'by'){ keys = keys.concat([sgNormName(be.name)]); var p = leadByName(be.name); if (p) keys = keys.concat(namesOf(p)); }
+  var src = billing.paid || null, v = '';
+  if (!src) return null;                       // an older Code.gs: it does not send who has paid
+  keys.forEach(function(k){ var d = src[k]; if (d && (!v || d < v)) v = d; });
+  return v;
+}
+/* Every new customer since BONUS_FROM, with whether they count and why not. */
+function bonusRows(){
+  var today = new Date().toISOString().slice(0, 10), out = [], seen = {};
+  var all = leads.filter(isLead);
+  all.forEach(function(l){
+    var st = l.status || 'new'; if (st !== 'closed' && st !== 'cancelled') return;
+    var m = fuParse(l.crmnotes), once = planLabel(l.service) === 'one-time';
+    var d = once ? (m.sd || m.cd || m.cx || String(l.created || '').slice(0, 10)) : m.cd;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d || ''))) return;
+    if (parseInt(d.slice(0, 4), 10) < BONUS_FROM) return;
+    var r = { l: l, d: d, once: once, q: bonusQ(d), ok: false, why: '', wait: '' };
+    // a person who was a customer before is a win-back, not new
+    var mine = namesOf(l), before = all.filter(function(x){ if (x.id === l.id) return false; var xs = x.status || 'new'; if (xs !== 'closed' && xs !== 'cancelled') return false; var xm = fuParse(x.crmnotes), xd = xm.cd || xm.sd || ''; return xd && xd < d && namesOf(x).some(function(n){ return mine.indexOf(n) >= 0; }); })[0];
+    if (before){ r.why = 'came back (win-back)'; out.push(r); return; }
+    if (!m.sgid && !(billedElsewhere(l))){ r.wait = 'not in Sweep&Go yet'; }
+    var paid = bonusMoney(l);
+    if (!once){
+      var left = st === 'cancelled' ? (m.cx || '') : '';
+      if (!left && st === 'cancelled' && today < bonusAdd(d, 30)){ r.why = 'account closed inside 30 days'; out.push(r); return; }
+      if (left && left < bonusAdd(d, 30)){ r.why = 'left after ' + Math.max(0, Math.round((new Date(left) - new Date(d)) / 864e5)) + ' days'; out.push(r); return; }
+      if (!left && st === 'closed' && today < bonusAdd(d, 30) && !r.wait) r.wait = 'counts on ' + bonusFmt(bonusAdd(d, 30)) + ' (30 days)';
+    } else if (d > today && !r.wait){ r.wait = 'visit on ' + bonusFmt(d); }
+    if (!r.wait && paid === '') r.wait = 'no payment from them yet';
+    r.noPaidCheck = paid === null;
+    if (!r.wait) r.ok = true;
+    out.push(r);
+  });
+  return out.sort(function(a, b){ return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; });
+}
+/* A quarter: the customers in it, what was paid, and what carries over from
+   paid quarters before it (late counters added, early leavers taken off). */
+function bonusQuarter(q, rows){
+  rows = rows || bonusRows();
+  var inQ = rows.filter(function(r){ return r.q === q; }), paid = bonusPaid(q), rate = bonusRate();
+  var o = { q: q, rows: inQ, count: inQ.filter(function(r){ return r.ok; }), pending: inQ.filter(function(r){ return !r.ok && !r.why; }), out: inQ.filter(function(r){ return r.why; }), paid: paid, plus: [], minus: [] };
+  if (paid) return o;
+  // the paid quarters before this one, back to the first unpaid one before it
+  var y = parseInt(q.slice(0, 4), 10), n = parseInt(q.slice(6), 10), prev = [];
+  for (var k = 1; k <= 8; k++){ n--; if (n < 1){ n = 4; y--; } if (y < BONUS_FROM) break; var pq = y + '-Q' + n, pp = bonusPaid(pq); if (!pp) break; prev.push({ q: pq, p: pp }); }
+  // only the nearest unpaid quarter after the paid ones takes the adjustments,
+  // and never one a later paid quarter has already settled
+  var done = {}; prev.forEach(function(x){ (x.p.plus || []).concat(x.p.minus || []).forEach(function(id){ done[id] = 1; }); });
+  var byId = {}; rows.forEach(function(r){ byId[r.l.id] = r; });
+  prev.forEach(function(x){
+    var ids = x.p.ids || [];
+    rows.filter(function(r){ return r.q === x.q && r.ok && ids.indexOf(r.l.id) < 0 && !done[r.l.id]; }).forEach(function(r){ o.plus.push(r); });
+    ids.forEach(function(id){ if (done[id]) return; var r = byId[id]; if (!r || r.why) o.minus.push(r || { l: leadById(id) || { id: id, name: '(removed card)' }, why: 'card gone' }); });
+  });
+  o.net = o.count.length + o.plus.length - o.minus.length;
+  o.amt = Math.max(0, o.net) * rate;
+  return o;
+}
+function bonusSetRate(){
+  var el = document.getElementById('bn-rate'); if (!el) return;
+  var v = Math.round(parseFloat(el.value) * 100) / 100; if (!(v > 0)){ toast('Type the bonus per new customer, like 25'); return; }
+  var now = new Date().toISOString(); config.bonus_rate = { value: String(v), created: now }; saveStatsCache();
+  post({ action: 'lead', lead: { id: 'cfg' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), created: now, type: 'CONFIG', name: 'bonus_rate', notes: String(v), status: 'config', crmnotes: '' } }, 'Bonus set to $' + v + ' a customer');
+  renderBonus();
+}
+function bonusMarkPaid(q){
+  if (!isOwner()) return;
+  var o = bonusQuarter(q), rate = bonusRate(); if (!rate){ toast('Set the bonus per customer first'); return; }
+  var b = document.getElementById('bn-pay-' + q);
+  if (b && b.getAttribute('data-sure') !== '1'){ b.setAttribute('data-sure', '1'); b.textContent = 'Tap again: paid ' + money(o.amt) + '?'; setTimeout(function(){ if (b) { b.removeAttribute('data-sure'); b.textContent = 'Mark ' + q.slice(5) + ' paid'; } }, 5000); return; }
+  var rec = { at: new Date().toISOString().slice(0, 10), rate: rate, n: o.count.length, plus: o.plus.map(function(r){ return r.l.id; }), minus: o.minus.map(function(r){ return r.l.id; }), net: o.net, amt: o.amt, ids: o.count.map(function(r){ return r.l.id; }) };
+  var v = JSON.stringify(rec), now = new Date().toISOString(); config['bonus_paid_' + q] = { value: v, created: now }; saveStatsCache();
+  post({ action: 'lead', lead: { id: 'cfg' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), created: now, type: 'CONFIG', name: 'bonus_paid_' + q, notes: v, status: 'config', crmnotes: '' } }, q.replace('-', ' ') + ' marked paid: ' + money(o.amt));
+  renderBonus();
+}
+function bonusUnpay(q){
+  if (!isOwner() || !confirm('Undo the payment record for ' + q.replace('-', ' ') + '? Its list will count live again.')) return;
+  var now = new Date().toISOString(); config['bonus_paid_' + q] = { value: '', created: now }; saveStatsCache();
+  post({ action: 'lead', lead: { id: 'cfg' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), created: now, type: 'CONFIG', name: 'bonus_paid_' + q, notes: '', status: 'config', crmnotes: '' } }, 'Payment record removed');
+  renderBonus();
+}
+/* The owner only: a start date that is wrong (it moves a customer between months). */
+function bonusFixDate(id){
+  if (!isOwner()) return;
+  var l = leadById(id); if (!l) return; var m = fuParse(l.crmnotes), once = planLabel(l.service) === 'one-time', cur = once ? (m.sd || m.cd) : m.cd;
+  var v = prompt('Start date for ' + (l.name || 'this customer') + ' (YYYY-MM-DD)', cur || ''); if (v == null) return; v = String(v).trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)){ toast('Use the form 2026-12-17'); return; }
+  if (bonusPaid(bonusQ(v)) || (cur && bonusPaid(bonusQ(cur)))){ toast('That quarter is already paid; undo its payment first'); return; }
+  if (once) m.sd = v; else m.cd = v; stampBy(m);
+  l.crmnotes = fuCompose(m); l.updated = new Date().toISOString(); saveLocal();
+  post({ action: 'update', key: KEY, id: id, notes: l.crmnotes }, 'Start date set to ' + v); renderBonus();
+}
+function bonusYearSet(y){ bonusYear = y; bonusOpenMonth = ''; renderBonus(); }
+function bonusMonth(k){ bonusOpenMonth = bonusOpenMonth === k ? '' : k; renderBonus(); }
+function bonusLine(r, owner){
+  var tag = r.ok ? '<span style="color:#188663;font-weight:700;">&#10003; counts</span>' : r.why ? '<span style="color:#B3261E;">&#10007; ' + esc(r.why) + '</span>' : '<span style="color:#7a5c00;">&#9203; ' + esc(r.wait) + '</span>';
+  return '<div class="bn-name" style="display:flex;justify-content:space-between;gap:8px;border-top:1px solid #f1f3f2;padding:5px 0;font-size:12px;"><span><a href="#card-' + esc(r.l.id) + '" onclick="jumpToLead(\'' + jq(r.l.id) + '\');return false;" style="color:#0F6E56;font-weight:700;">' + esc(r.l.name || '') + '</a> <span style="color:#707070;">' + esc(planLabel(r.l.service) || '') + ' &middot; ' + bonusFmt(r.d) + '</span>' +
+    (owner ? ' <button onclick="bonusFixDate(\'' + jq(r.l.id) + '\')" style="background:none;border:none;color:#707070;font-size:11px;text-decoration:underline;padding:0;cursor:pointer;">fix date</button>' : '') + '</span><span style="white-space:nowrap;">' + tag + '</span></div>';
+}
+function renderBonus(){
+  var box = document.getElementById('bonusBox'); if (!box) return;
+  var nowY = new Date().getFullYear(), years = []; for (var y = BONUS_FROM; y <= Math.max(nowY, BONUS_FROM); y++) years.push(y);
+  if (!bonusYear || years.indexOf(bonusYear) < 0) bonusYear = years[years.length - 1];
+  var rows = bonusRows(), rate = bonusRate(), owner = isOwner(), yr = String(bonusYear);
+  var th = 'padding:5px 6px;text-align:right;font-size:10.5px;color:#707070;font-weight:700;', td = 'padding:6px;text-align:right;border-top:1px solid #f1f3f2;';
+  var h = '<h4 style="margin-top:4px;">&#127881; New customers &amp; bonus</h4>';
+  if (years.length > 1) h += '<div class="chips" style="margin:4px 0 6px;">' + years.map(function(y){ return '<button class="chip' + (y === bonusYear ? ' on' : '') + '" onclick="bonusYearSet(' + y + ')">' + y + '</button>'; }).join('') + '</div>';
+  h += '<table id="bn-months" style="border-collapse:collapse;font-size:12.5px;width:100%;"><tr><th style="' + th + 'text-align:left;">Month</th><th style="' + th + '">Recurring</th><th style="' + th + '">One-time</th><th style="' + th + '">Count</th><th style="' + th + '">Waiting</th></tr>';
+  var curM = new Date().toISOString().slice(0, 7);
+  for (var mo = 1; mo <= 12; mo++){
+    var k = yr + '-' + (mo < 10 ? '0' : '') + mo; if (k > curM) break;
+    var ms = rows.filter(function(r){ return r.d.slice(0, 7) === k; });
+    var rec = ms.filter(function(r){ return !r.once && !r.why; }).length, one = ms.filter(function(r){ return r.once && !r.why; }).length, ok = ms.filter(function(r){ return r.ok; }).length, wait = ms.filter(function(r){ return !r.ok && !r.why; }).length;
+    h += '<tr onclick="bonusMonth(\'' + k + '\')" style="cursor:pointer;" data-m="' + k + '"><td style="' + td + 'text-align:left;font-weight:700;">' + (bonusOpenMonth === k ? '&#9662; ' : '&#9656; ') + MONTH_NAMES[mo - 1] + '</td><td style="' + td + '">' + rec + '</td><td style="' + td + '">' + one + '</td><td style="' + td + 'font-weight:800;color:#188663;" class="bn-ok">' + ok + '</td><td style="' + td + 'color:#7a5c00;">' + (wait || '') + '</td></tr>';
+    if (bonusOpenMonth === k) h += '<tr><td colspan="5" style="padding:2px 6px 8px;">' + (ms.length ? ms.map(function(r){ return bonusLine(r, owner); }).join('') : '<div style="font-size:12px;color:#707070;">No new customers this month.</div>') + '</td></tr>';
+    if (mo % 3 === 0 || k === curM){
+      var qo = bonusQuarter(yr + '-Q' + Math.ceil(mo / 3), rows), qn = qo.q.slice(5);
+      var line = qo.paid ? 'Paid ' + money(qo.paid.amt) + ' on ' + bonusFmt(qo.paid.at) + ' (' + qo.paid.net + ' \u00d7 $' + qo.paid.rate + ')'
+        : qo.net + ' customer' + (qo.net === 1 ? '' : 's') + (qo.plus.length || qo.minus.length ? ' (' + qo.count.length + (qo.plus.length ? ' + ' + qo.plus.length + ' late' : '') + (qo.minus.length ? ' \u2212 ' + qo.minus.length + ' left' : '') + ')' : '') + (rate ? ' \u00d7 $' + rate + ' = <strong>' + money(qo.amt) + '</strong>' : '') + (mo % 3 ? ' so far' : '');
+      h += '<tr class="bn-q" data-q="' + qo.q + '"><td colspan="5" style="padding:7px 8px;background:' + (qo.paid ? '#E6F2ED' : '#F3F8F5') + ';border-radius:8px;font-size:12.5px;"><strong>' + qn + '</strong> &middot; ' + line +
+        '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:5px;">' +
+        '<button class="cbtn" onclick="bonusCsv(\'' + qo.q + '\')">&#11015;&#65039; Export ' + qn + '</button><button class="cbtn" onclick="bonusPicture(\'' + qo.q + '\')">&#128444;&#65039; Picture</button>' +
+        (owner && !qo.paid && mo % 3 === 0 ? '<button class="cbtn" id="bn-pay-' + qo.q + '" onclick="bonusMarkPaid(\'' + qo.q + '\')">Mark ' + qn + ' paid</button>' : '') +
+        (owner && qo.paid ? '<button class="cbtn" style="border-color:#ccc;color:#555;" onclick="bonusUnpay(\'' + qo.q + '\')">Undo paid</button>' : '') + '</div>' +
+        (qo.plus.length ? '<div style="font-size:11.5px;color:#555;margin-top:4px;">Added from the paid quarter before (counted late): ' + qo.plus.map(function(r){ return esc(r.l.name || ''); }).join(', ') + '</div>' : '') +
+        (qo.minus.length ? '<div style="font-size:11.5px;color:#B3261E;margin-top:4px;">Taken off (paid before, left inside 30 days): ' + qo.minus.map(function(r){ return esc(r.l.name || ''); }).join(', ') + '</div>' : '') +
+        '</td></tr>';
+    }
+  }
+  h += '</table><div id="bn-picout"></div>';
+  if (owner) h += '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:8px;font-size:12.5px;">Bonus per new customer: $<input id="bn-rate" type="number" min="1" step="1" inputmode="decimal" value="' + (rate || '') + '" placeholder="25" style="width:80px;min-height:34px;"><button class="cbtn" onclick="bonusSetRate()">Save</button></div>';
+  else if (!rate) h += '<div style="font-size:12px;color:#7a5c00;background:#FFF8E1;border-radius:10px;padding:8px 11px;margin-top:8px;">Corey sets the bonus per customer from the owner login; the dollar figures appear once he does.</div>';
+  var noCheck = rows.some(function(r){ return r.noPaidCheck; });
+  h += '<div style="font-size:11px;color:#707070;margin-top:8px;line-height:1.5;">Counts every new customer, recurring and one-time, by the day they started (a one-time job by its visit date). A recurring customer counts after 30 days with us; leaving sooner takes them off. They must be in Sweep&amp;Go with a payment received. Customers coming back don&rsquo;t count as new. Tap a month for the names.' +
+    (noCheck ? ' <strong>The payment check switches on once the newest Code.gs is pasted and deployed; until then it is not applied.</strong>' : '') + '</div>';
+  box.innerHTML = h;
+}
+function bonusList(q){ var o = bonusQuarter(q); var ids = o.paid ? (o.paid.ids || []).concat(o.paid.plus || []) : null;
+  var rows = bonusRows(), byId = {}; rows.forEach(function(r){ byId[r.l.id] = r; });
+  var count = ids ? ids.map(function(id){ return byId[id] || { l: leadById(id) || { id: id, name: '(removed card)' }, d: '', once: false, ok: true }; }) : o.count.concat(o.plus);
+  return { o: o, count: count, minus: o.paid ? (o.paid.minus || []).map(function(id){ return byId[id] || { l: leadById(id) || { name: '(removed card)' }, why: 'left' }; }) : o.minus };
+}
+function bonusCsv(q){
+  var B = bonusList(q), o = B.o, rate = o.paid ? o.paid.rate : bonusRate();
+  var cell = function(v){ v = String(v == null ? '' : v); if (/^[=+\-@]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  var lines = [['Quarter', 'Month', 'Customer', 'Plan', 'Started', 'Counts', 'Note', 'Bonus'].join(',')];
+  B.count.forEach(function(r){ lines.push([q, r.d ? MONTH_NAMES[parseInt(r.d.slice(5, 7), 10) - 1] : '', r.l.name, planLabel(r.l.service), r.d, 'yes', o.plus.indexOf(r) >= 0 ? 'from the quarter before' : '', rate || ''].map(cell).join(',')); });
+  B.minus.forEach(function(r){ lines.push([q, '', r.l.name, planLabel(r.l.service), r.d || '', 'taken off', r.why || 'left inside 30 days', rate ? -rate : ''].map(cell).join(',')); });
+  if (!o.paid) o.pending.forEach(function(r){ lines.push([q, MONTH_NAMES[parseInt(r.d.slice(5, 7), 10) - 1], r.l.name, planLabel(r.l.service), r.d, 'not yet', r.wait, ''].map(cell).join(',')); });
+  var net = B.count.length - B.minus.length;
+  lines.push(''); lines.push(['Total', '', net + ' new customers', '', '', '', o.paid ? 'paid ' + o.paid.at : 'not paid yet', rate ? Math.max(0, net) * rate : ''].map(cell).join(','));
+  var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' })); a.download = 'jesse-bonus-' + q + '.csv'; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  return lines.join('\n');
+}
+function bonusPicture(q){
+  var B = bonusList(q), o = B.o, rate = o.paid ? o.paid.rate : bonusRate(), net = B.count.length - B.minus.length;
+  var W = 1080, pad = 56, c = document.createElement('canvas'); c.width = W; c.height = 400 + (B.count.length + B.minus.length + o.pending.length + 6) * 40; var x = c.getContext('2d');
+  x.fillStyle = '#ffffff'; x.fillRect(0, 0, W, c.height); x.fillStyle = '#0F6E56'; x.fillRect(0, 0, W, 150);
+  x.fillStyle = '#ffffff'; x.font = 'bold 46px Arial, sans-serif'; x.fillText('Jesse\u2019s bonus \u00b7 ' + q.replace('-', ' '), pad, 78);
+  x.font = '26px Arial, sans-serif'; x.fillText('CL Professional Pet Services \u00b7 ' + new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }), pad, 120);
+  var y = 210, line = function(t, font, color, ind){ x.font = font; x.fillStyle = color; x.fillText(String(t).slice(0, 70), pad + (ind || 0), y); y += 40; };
+  line(net + ' new customer' + (net === 1 ? '' : 's') + (rate ? '  \u00d7 $' + rate + ' = $' + (Math.max(0, net) * rate).toLocaleString() : ''), 'bold 34px Arial, sans-serif', '#0F6E56');
+  if (o.paid) line('Paid ' + bonusFmt(o.paid.at), '26px Arial, sans-serif', '#555555');
+  y += 8; B.count.forEach(function(r){ line('\u2022 ' + (r.l.name || '') + ' \u2014 ' + (planLabel(r.l.service) || '') + (r.d ? ', started ' + bonusFmt(r.d) : '') + (o.plus.indexOf(r) >= 0 ? ' (from last quarter)' : ''), '26px Arial, sans-serif', '#1a1a1a', 12); });
+  if (B.minus.length){ y += 10; line('Taken off (left inside 30 days, already paid)', 'bold 28px Arial, sans-serif', '#B3261E'); B.minus.forEach(function(r){ line('\u2022 ' + (r.l.name || ''), '26px Arial, sans-serif', '#1a1a1a', 12); }); }
+  if (!o.paid && o.pending.length){ y += 10; line('Not counted yet (' + o.pending.length + ')', 'bold 28px Arial, sans-serif', '#7a5c00'); o.pending.forEach(function(r){ line('\u2022 ' + (r.l.name || '') + ' \u2014 ' + r.wait, '24px Arial, sans-serif', '#555555', 12); }); }
+  var out = document.createElement('canvas'); out.width = W; out.height = y + 40; out.getContext('2d').drawImage(c, 0, 0);
+  var url = out.toDataURL('image/png'), box = document.getElementById('bn-picout');
+  if (box) box.innerHTML = '<div style="margin-top:8px;"><img id="bn-img" src="' + url + '" alt="Bonus picture" style="width:100%;border:1px solid #e3e8e5;border-radius:10px;"><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;"><button class="cbtn" onclick="bonusShare(\'' + q + '\')">Share</button><a class="cbtn" href="' + url + '" download="jesse-bonus-' + q + '.png" style="text-decoration:none;">Save</a></div></div>';
+  return url;
+}
+function bonusShare(q){
+  var img = document.getElementById('bn-img'); if (!img) return;
+  fetch(img.src).then(function(r){ return r.blob(); }).then(function(b){
+    var f = new File([b], 'jesse-bonus-' + q + '.png', { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [f] })) navigator.share({ files: [f], title: 'Bonus ' + q }).catch(function(){});
+    else toast('Press and hold the picture to save or share it');
+  });
+}
+function renderEmp(){
+  renderEmpCore();
+  var box = document.getElementById('empPanel'); if (!box || !box.firstChild) return;
+  if (!document.getElementById('bonusBox')) box.firstChild.insertAdjacentHTML('afterend', '<div id="bonusBox" style="margin:6px 0 10px;"></div>');
+  try { renderBonus(); } catch (e) { var bb = document.getElementById('bonusBox'); if (bb) bb.textContent = 'The bonus tally could not be drawn.'; }
 }
 function settleRedraw(){ if (!activeSettled()) return; var a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return; try { render(); } catch (e) {} }
 function loadBilling(force){
