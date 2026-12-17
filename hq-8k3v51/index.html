@@ -903,7 +903,7 @@ function numbersOpen(){
    that was already live looked as if it had not worked. BUILD is stamped
    into this file and into version.json by tools/stamp-assets.py; when the
    two differ, a bar across the top offers the reload. */
-var BUILD = '41667a83';
+var BUILD = '66e03bcd';
 function checkBuild(){
   try {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; })
@@ -7333,18 +7333,66 @@ function crData(){
       far.push({ l: l, why: ['adds ~' + Math.round(mi) + ' miles a visit (' + Math.round(mi * vpm) + ' a month)', money(pp.amt) + '/mo', '~' + money(perHr) + ' an hour once the drive is counted'], score: -perHr });
     }
     var g = null; try { g = tableGap(l); } catch (e) {}
-    if (g && g.gap >= 15) under.push({ l: l, why: ['pays ' + money(g.paid) + '/mo', 'today\u2019s price ' + money(g.table) + '/mo', money(g.gap) + '/mo under' + (g.paid < g.table * 0.5 ? ' (check the card: this may be a per-visit price)' : '')], score: g.gap });
+    if (g && g.gap >= 15){
+      var lock = crLockedUntil(l), odd = g.paid < g.table * 0.5;
+      under.push({ l: l, g: g, lock: lock, odd: odd, why: [money(g.paid) + ' now \u2192 ' + money(g.table) + ' (+' + money(g.gap) + '/mo)'].concat(lock ? ['price locked until ' + shortDay(lock)] : []).concat(odd ? ['check the card: may be a per-visit price'] : []), score: g.gap });
+    }
   });
   var byScore = function(a, b){ return b.score - a.score; };
   pay.sort(byScore); far.sort(byScore); under.sort(byScore);
   var formerOwe = (billing && billing.unpaid || []).filter(function(u){ return !active.some(function(l){ return namesOf(l).indexOf(sgNormName(u.name)) >= 0; }); });
   return { pay: pay, far: far, under: under, active: active.filter(function(l){ return isRecurring(l); }).length, formerOwe: formerOwe };
 }
+/* Their quote is promised for 6 months: the price-lock date on the card, or 6 months from their start. */
+function crLockedUntil(l){
+  var fu = fuParse(l.crmnotes), today = new Date().toISOString().slice(0, 10), h = String(l.honored || '').slice(0, 10);
+  if (/^\d{4}-\d\d-\d\d$/.test(h) && h > today) return h;
+  if (/^\d{4}-\d\d-\d\d$/.test(fu.cd || '')){ var d = new Date(fu.cd + 'T12:00:00'); d.setMonth(d.getMonth() + 6); var k = d.toISOString().slice(0, 10); if (k > today) return k; }
+  return '';
+}
 function crSet(id, v, on){
   var l = leadById(id); if (!l) return;
   var m = fuParse(l.crmnotes); m.cr = on ? v + '~' + new Date().toISOString().slice(0, 10) : ''; stampBy(m);
   l.crmnotes = fuCompose(m); l.updated = new Date().toISOString(); saveLocal(); renderCustReview();
   post({ action: 'update', key: KEY, id: id, notes: l.crmnotes }, on ? (v === 'drop' ? 'Marked: let go' : 'Marked: raise price') : 'Unmarked');
+}
+/* The checked names as one picture to text Corey: who to let go and why,
+   who to raise, from what to what, and the total. Drawn on the phone; it
+   goes nowhere until Jesse shares or saves it. */
+function crPicture(){
+  var D = crData(), info = {};
+  D.pay.concat(D.far).concat(D.under).forEach(function(r){ var x = info[r.l.id] || (info[r.l.id] = { l: r.l, why: [] }); if (r.g) x.g = r.g; else x.why = x.why.concat(r.why); });
+  var drop = [], raise = [];
+  leads.forEach(function(l){ var v = String(fuParse(l.crmnotes).cr || '').split('~')[0]; if (!v) return; var x = info[l.id] || { l: l, why: [] }; if (!x.g){ try { x.g = tableGap(l); } catch (e) {} } (v === 'drop' ? drop : raise).push(x); });
+  var W = 1080, pad = 56, lh = 40, rows = 4 + drop.length * 2 + raise.length + (drop.length ? 2 : 0) + (raise.length ? 3 : 0);
+  var c = document.createElement('canvas'); c.width = W; c.height = Math.max(600, 230 + rows * lh); var x = c.getContext('2d');
+  x.fillStyle = '#ffffff'; x.fillRect(0, 0, W, c.height);
+  x.fillStyle = '#0F6E56'; x.fillRect(0, 0, W, 150);
+  x.fillStyle = '#ffffff'; x.font = 'bold 46px Arial, sans-serif'; x.fillText('Customer review', pad, 78);
+  x.font = '26px Arial, sans-serif'; x.fillText('CL Professional Pet Services \u00b7 ' + new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }), pad, 120);
+  var y = 210, line = function(t, font, color, indent){ x.font = font; x.fillStyle = color; var words = String(t).split(' '), cur = ''; words.forEach(function(w){ var tryT = cur ? cur + ' ' + w : w; if (x.measureText(tryT).width > W - pad * 2 - (indent || 0) && cur){ x.fillText(cur, pad + (indent || 0), y); y += lh; cur = w; } else cur = tryT; }); if (cur){ x.fillText(cur, pad + (indent || 0), y); y += lh; } };
+  var up = raise.reduce(function(a, r){ return a + (r.g ? r.g.gap : 0); }, 0);
+  if (raise.length){
+    line('Raise the price (' + raise.length + ')  +$' + Math.round(up) + ' a month, about $' + Math.round(up * 12).toLocaleString() + ' a year', 'bold 32px Arial, sans-serif', '#0F6E56');
+    raise.forEach(function(r){ line('\u2022 ' + r.l.name + ' \u2014 ' + planLabel(r.l.service) + (r.g ? ': $' + r.g.paid + ' \u2192 $' + r.g.table + ' (+$' + r.g.gap + ')' : ''), '27px Arial, sans-serif', '#1a1a1a', 12); });
+    y += 18;
+  }
+  if (drop.length){
+    line('Let go (' + drop.length + ')', 'bold 32px Arial, sans-serif', '#B3261E');
+    drop.forEach(function(r){ line('\u2022 ' + r.l.name + ' \u2014 ' + planLabel(r.l.service), '27px Arial, sans-serif', '#1a1a1a', 12); if (r.why.length) line(r.why.join(' \u00b7 '), '23px Arial, sans-serif', '#555555', 44); });
+  }
+  var out = document.createElement('canvas'); out.width = W; out.height = y + 50; out.getContext('2d').drawImage(c, 0, 0);
+  var url = out.toDataURL('image/png'), box = document.getElementById('cr-picout');
+  if (box) box.innerHTML = '<div style="margin-top:8px;"><img id="cr-img" src="' + url + '" alt="Customer review picture" style="width:100%;border:1px solid #e3e8e5;border-radius:10px;"><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;"><button onclick="crShare()" style="background:#188663;color:#fff;border:none;border-radius:8px;padding:8px 12px;min-height:38px;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit;">Share</button><a href="' + url + '" download="customer-review.png" style="display:inline-block;border:1.5px solid #0F6E56;color:#0F6E56;border-radius:8px;padding:8px 12px;min-height:38px;font-size:12.5px;font-weight:700;text-decoration:none;box-sizing:border-box;">Save picture</a></div><div style="font-size:11px;color:#707070;margin-top:4px;">Or press and hold the picture to save or share it.</div></div>';
+  return url;
+}
+function crShare(){
+  var img = document.getElementById('cr-img'); if (!img) return;
+  fetch(img.src).then(function(r){ return r.blob(); }).then(function(b){
+    var f = new File([b], 'customer-review.png', { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [f] })) navigator.share({ files: [f], title: 'Customer review' }).catch(function(){});
+    else toast('Press and hold the picture to save or share it');
+  });
 }
 function renderCustReview(){
   var box = document.getElementById('crPanel'); if (!box || !crOpen) return;
@@ -7358,10 +7406,12 @@ function renderCustReview(){
   var sec = function(title, sub, list){ return '<h4 style="font-size:13px;font-weight:800;margin:14px 0 2px;">' + title + ' <span style="font-weight:400;color:#707070;">(' + list.length + ')</span></h4><div style="font-size:11.5px;color:#707070;margin-bottom:4px;">' + sub + '</div>' + (list.length ? list.map(row).join('') : '<div style="font-size:12.5px;color:#707070;">Nobody.</div>'); };
   box.innerHTML = head +
     '<div style="font-size:12px;color:#555;line-height:1.5;margin-top:2px;">Corey&rsquo;s question: who to let go, and who is paying too little. ' + D.active + ' recurring customers now; he puts a full route at 125 to 130. Tick <strong>Let go</strong> or <strong>Raise price</strong>; it saves on their card and both owner logins see it.</div>' +
-    '<div id="cr-tally" style="background:#F3F8F5;border-radius:10px;padding:8px 11px;margin-top:8px;font-size:12.5px;font-weight:700;color:#0F6E56;">Marked so far: ' + drop.length + ' to let go' + (drop.length ? ' (' + drop.map(function(l){ return esc(l.name); }).join(', ') + ')' : '') + ' &middot; ' + raise.length + ' to raise' + (raise.length ? ' (' + raise.map(function(l){ return esc(l.name); }).join(', ') + ')' : '') + '</div>' +
+    '<div id="cr-tally" style="background:#F3F8F5;border-radius:10px;padding:8px 11px;margin-top:8px;font-size:12.5px;font-weight:700;color:#0F6E56;">Marked so far: ' + drop.length + ' to let go' + (drop.length ? ' (' + drop.map(function(l){ return esc(l.name); }).join(', ') + ')' : '') + ' &middot; ' + raise.length + ' to raise' + (raise.length ? ' (' + raise.map(function(l){ return esc(l.name); }).join(', ') + ')' : '') +
+      (drop.length || raise.length ? '<div style="margin-top:6px;"><button id="cr-pic" onclick="crPicture()" style="background:#188663;color:#fff;border:none;border-radius:8px;padding:8px 12px;min-height:38px;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit;">&#128444;&#65039; Make a picture for Corey</button></div>' : '') + '</div><div id="cr-picout"></div>' +
     sec('&#128179; Hard to collect from', 'Active customers with money owed for more than a month, or a card that keeps failing. From the Sweep&amp;Go billing.', D.pay) +
     sec('&#128663; A long drive for one stop', 'Each adds 12 miles or more to their day&rsquo;s route. Dollars an hour counts the drive at 25 mph and 10 minutes in the yard.', D.far) +
-    sec('&#128176; Paying well under today&rsquo;s price', '$15 a month or more under what the price list would quote them now. The &ldquo;Money left on the table&rdquo; card under Numbers can send the price-change notice.', D.under) +
+    sec('&#128176; Raise now', '$15 a month or more under today&rsquo;s price, and past their 6-month price lock. Your Terms need 2 weeks&rsquo; written notice; the &ldquo;Money left on the table&rdquo; card under Numbers sends it.', D.under.filter(function(r){ return !r.lock; })) +
+    sec('&#128274; Raise later', 'Also under today&rsquo;s price, but their quote is still promised until the date shown.', D.under.filter(function(r){ return r.lock; }).sort(function(a, b){ return a.lock < b.lock ? -1 : 1; })) +
     (D.formerOwe.length ? '<div style="font-size:11.5px;color:#707070;margin-top:12px;">Not on this list: ' + D.formerOwe.length + ' former customers still owe ' + money(D.formerOwe.reduce(function(a, u){ return a + u.owed; }, 0)) + ' between them. That is collections, not the route.</div>' : '');
 }
 
