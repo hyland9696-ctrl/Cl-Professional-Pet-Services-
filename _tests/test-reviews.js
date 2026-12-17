@@ -108,7 +108,7 @@ const row = (HEAD, o) => HEAD.map(h => o[h] || '');
     p.route('**/script.google.com/**', r => r.abort());
     p.route('**/connect.facebook.net/**', r => r.fulfill({ contentType:'application/javascript', body:'window.fbq=function(){};' }));
     await p.goto(ORIGIN + '/st-peters/'); await p.waitForTimeout(700);
-    ok('with no backend the page still shows the typed figure', (await p.$eval('[data-review-count]', e => e.textContent.trim())) === '28 reviews');
+    ok('with no backend the page still shows the typed figure', (await p.$eval('[data-review-count]', e => e.textContent.trim())) === '41 reviews');
     ok('and throws nothing', errs.length === 0, errs.join('; '));
     await p.close();
   }

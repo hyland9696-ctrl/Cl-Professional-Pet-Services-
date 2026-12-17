@@ -227,7 +227,7 @@ def business_schema(page_url, area_name=None, area_state='MO'):
         "priceRange": "$$",
         "sameAs": ["https://www.facebook.com/clpps1"],
         "areaServed": ([{"@type": "City", "name": "%s, %s" % (area_name, area_state)}] if area_name else counties + cities_served),
-        "aggregateRating": {"@type": "AggregateRating", "ratingValue": "5.0", "reviewCount": "28"},
+        "aggregateRating": {"@type": "AggregateRating", "ratingValue": "5.0", "reviewCount": "41"},
         "hasOfferCatalog": {
             "@type": "OfferCatalog", "name": "Pet waste removal plans",
             "itemListElement": [{
