@@ -302,6 +302,7 @@
       <button class="copybtn owner-only" onclick="toggleTeam()" id="teamBtn">&#128101; Team</button>
       <button class="copybtn owner-only" onclick="toggleCustReview()" id="crBtn">&#128203; Customer review</button>
       <button class="copybtn owner-only" onclick="toggleComp()" id="compBtn">&#128373;&#65039; Competitors</button>
+      <button class="copybtn" onclick="toggleCards()" id="cofBtn">&#128179; Cards on file</button>
       <button class="copybtn" onclick="toggleBlast()" id="blastBtn">&#9993;&#65039; Email</button>
       <button class="copybtn" onclick="toggleImport()" id="importBtn">&#11014;&#65039; Import</button>
       <button class="copybtn" onclick="toggleDeoSeason()" id="deoBtn" title="Deodorize &amp; sanitize is a warm-weather service. Flip this when it drops below 50 or warms back up; the website prices by it.">&#129532; Deodorize season</button>
@@ -315,6 +316,7 @@
       </div>
       </div>
     </div>
+    <div id="cardsPanel" style="display:none;background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 5px rgba(0,0,0,0.07);"></div>
     <div id="crPanel" class="owner-only" style="display:none;background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 5px rgba(0,0,0,0.07);"></div>
     <div id="compPanel" class="owner-only" style="display:none;background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 5px rgba(0,0,0,0.07);"></div>
     <div id="teamPanel" class="owner-only" style="display:none;background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 5px rgba(0,0,0,0.07);">
@@ -941,7 +943,7 @@ function numbersOpen(){
    that was already live looked as if it had not worked. BUILD is stamped
    into this file and into version.json by tools/stamp-assets.py; when the
    two differ, a bar across the top offers the reload. */
-var BUILD = 'c1602cce';
+var BUILD = '625cab32';
 function checkBuild(){
   try {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; })
@@ -7398,6 +7400,124 @@ function activeSettled(){ return !!(billing && billing.last && jobsData); }
    a card failing, a long drive for one stop, and a price well under today's.
    Each row has Let go / Raise price; the choice is saved on the card. */
 var crOpen = false;
+/* ---- Cards on file: four lists, one email each ----
+   Jesse: "We need to separate the two lists … active clients whose cards
+   just failed … clients that don't have cards on file … maybe we'll make 4
+   lists … the real important list will be the new customers that don't
+   have a card on file. We'll want to send an email to them before their
+   first visit." Sweep&Go marks an invoice credit_card when a card is on
+   file and check when there is none; a card that did not go through is
+   'failed', a no-card invoice just goes 'overdue'. Former customers who
+   owe stay on the billing card, apart from all of this. */
+var cardsOpen = false, cardsEdit = {}, cardsShow = '', cardsBusy = false;
+var CARD_FOOT = '\n\n\u2014 Jesse\nCL Professional Pet Services LLC \u00b7 St. Peters, MO \u00b7 (636) 375-4342 \u00b7 clpropetservices.com';
+var CARD_LISTS = [
+  { k: 'new', tag: 'card-new', title: '&#127381; New customers: card and Terms before the first visit', sub: 'The most important list. No first visit until both are done in Sweep&amp;Go. Tick the boxes as you see them done; a ticked customer drops off.',
+    subject: '{first}, two quick steps before your first visit',
+    body: 'Hi {first},\n\nIt\u2019s Jesse with CL Professional Pet Services. We are looking forward to your first visit!\n\nBefore we can come out, two things need to be done in your Sweep&Go client account:\n\n1. Put a credit or debit card on file.\n2. Accept our Terms of Service.\n\nYou can do both here: {link}\n\nBoth need to be done before we arrive on the morning of your first visit. If they are not, we will have to move your visit to the next available day on your route. There is no charge for a visit moved for this reason.\n\nWe never take card numbers by phone, text or email. Can\u2019t find your account invitation? Reply here, or call or text (636) 375-4342, and we will send it again.' },
+  { k: 'failed', tag: 'card-failed', monthly: true, title: '&#128179; Card failed', sub: 'Active customers with a card on file that did not go through. Usually an expired card: a quick fix.',
+    subject: '{first}, your card didn\u2019t go through',
+    body: 'Hi {first},\n\nIt\u2019s Jesse with CL Professional Pet Services. The card we have on file for your yard service didn\u2019t go through. It is usually an expired card or a new card number.\n\nYou can update it in about a minute here: {link}\n\nOnce the card is updated, the open invoice is paid from it and there is nothing else to do. Any trouble, reply here or call or text me at (636) 375-4342.\n\nThank you!' },
+  { k: 'nocard', tag: 'card-onfile', title: '&#128683; No card on file, and behind', sub: 'Active customers with no card in Sweep&amp;Go and an unpaid invoice.',
+    subject: '{first}, please add a card on file for your yard service',
+    body: 'Hi {first},\n\nIt\u2019s Jesse with CL Professional Pet Services. We are moving all of our customers to a card on file, so each invoice is paid automatically and nobody has to remember a payment.\n\nPlease add a credit or debit card in your client account by [DATE]: {link}\n\nIt takes about a minute. Your account has an open balance right now, and adding a card takes care of that too.\n\nWe never take card numbers by phone, text or email. Questions? Reply here or call or text me at (636) 375-4342.\n\nThank you for being a customer!' },
+  /* Jesse: "The 4 who pay by check on time, don't worry about those guys. Corey's the one who deals with them." Shown, never emailed from here. */
+  { k: 'check', tag: 'card-onfile', noMail: true, title: '&#9993;&#65039; No card on file, paid up (checks)', sub: 'Active customers who pay another way and are not behind. Corey handles these himself: there is no email for this list.', subject: '', body: '' }
+];
+function toggleCards(force){
+  cardsOpen = typeof force === 'boolean' ? force : !cardsOpen;
+  var p = document.getElementById('cardsPanel'); if (!p) return;
+  p.style.display = cardsOpen ? 'block' : 'none';
+  if (cardsOpen){ if (!billing) loadBilling(false); if (officeMail == null) checkOfficeMail(function(){ renderCards(); }); renderCards(); p.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+}
+function cardsTag(L){ return L.monthly ? L.tag + '-' + new Date().toISOString().slice(0, 7) : L.tag; }
+function cardsData(){
+  var D = { 'new': [], failed: [], nocard: [], check: [], ptype: !!(billing && billing.ptype) };
+  leads.forEach(function(l){ if (!isLead(l) || fuParse(l.crmnotes).tm) return; if (firstVisitPending(l) && readyMissing(l).length){ var sd = fuParse(l.crmnotes).sd; D['new'].push({ l: l, sd: sd || '9999', why: (sd ? 'first visit ' + shortDay(sd) : 'no first visit date yet') + ' \u00b7 needs ' + readyMissing(l).join(' and ') }); } });
+  D['new'].sort(function(a, b){ return a.sd < b.sd ? -1 : a.sd > b.sd ? 1 : 0; });
+  if (!billing) return D;
+  var isNew = {}; D['new'].forEach(function(r){ isNew[r.l.id] = 1; });
+  var owes = {};
+  (billing.unpaid || []).forEach(function(u){ var l = leadByName(u.name); if (!l || (l.status || 'new') !== 'closed' || billedElsewhere(l)) return; owes[l.id] = 1;
+    var failed = u.statuses && u.statuses.failed > 0, since = u.oldest ? ' since ' + bonusFmt(String(u.oldest).slice(0, 10)) : '';
+    D[failed ? 'failed' : 'nocard'].push({ l: l, owed: u.owed, why: money(u.owed) + ' unpaid' + since + ' \u00b7 ' + u.n + ' invoice' + (u.n === 1 ? '' : 's') }); });
+  ['failed', 'nocard'].forEach(function(k){ D[k].sort(function(a, b){ return b.owed - a.owed; }); });
+  if (D.ptype) leads.forEach(function(l){ if (!isLead(l) || (l.status || 'new') !== 'closed' || owes[l.id] || isNew[l.id] || billedElsewhere(l) || fuParse(l.crmnotes).tm) return;
+    if (namesOf(l).some(function(n){ return billing.ptype[n] === 'check'; })) D.check.push({ l: l, why: 'last invoice was not on a card' }); });
+  return D;
+}
+/* who on a list can be emailed now, and why the others cannot */
+function cardsAudience(L, rows){
+  var tag = cardsTag(L), out = { list: [], sent: 0, noEmail: 0, noem: 0 };
+  rows.forEach(function(r){ var fu = fuParse(r.l.crmnotes); r.mail = '';
+    if (!blastEmailOk(r.l.email)){ out.noEmail++; r.mail = 'no email on file: call or text'; return; }
+    if (fu.noem){ out.noem++; r.mail = 'unsubscribed: call or text'; return; }
+    var hit = String(fu.em || '').split(',').filter(function(x){ return x.split('@')[0] === tag; })[0];
+    if (hit){ out.sent++; r.mail = 'emailed ' + bonusFmt(hit.split('@')[1] || ''); return; }
+    out.list.push(r.l); });
+  return out;
+}
+function cardsWords(L){ var e = cardsEdit[L.k] || {}; return { subject: e.subject != null ? e.subject : L.subject, body: e.body != null ? e.body : L.body }; }
+function cardsKeep(k){ var s = document.getElementById('cd-subj-' + k), b = document.getElementById('cd-body-' + k); if (s && b) cardsEdit[k] = { subject: s.value, body: b.value }; }
+function cardsFill(L, text){ var link = payLink(); return String(text).split('{link}').join(link || 'your Sweep&Go client account (the link is in your account invitation email)'); }
+function cardsCompose(k){ cardsShow = cardsShow === k ? '' : k; renderCards(); }
+function cardsReady(id, which, on){ setReady(id, which, on); renderCards(); }
+function cardsPreview(k){
+  cardsKeep(k); var L = CARD_LISTS.filter(function(x){ return x.k === k; })[0], D = cardsData(), a = cardsAudience(L, D[k]), w = cardsWords(L), pv = document.getElementById('cd-pv-' + k), btn = document.getElementById('cd-send-' + k);
+  var needDate = /\[DATE\]/.test(w.body), first = a.list[0];
+  if (pv) pv.textContent = first ? 'To: ' + first.email + '\nSubject: ' + fillBlast(w.subject, blastFields(first)) + '\n\n' + fillBlast(cardsFill(L, w.body), blastFields(first)) + CARD_FOOT : 'Nobody on this list to email right now.';
+  if (btn){ btn.disabled = !a.list.length || needDate || officeMail !== true || cardsBusy || !w.subject.trim() || !w.body.trim(); btn.textContent = 'Send to ' + a.list.length + (a.list.length === 1 ? ' person' : ' people'); }
+  var st = document.getElementById('cd-st-' + k); if (st && !cardsBusy) st.innerHTML = needDate ? '<strong style="color:#b45309;">Type the deadline in place of [DATE] first.</strong>' : officeMail !== true ? esc(NO_OFFICE_TEXT) : '';
+}
+function cardsSend(k){
+  if (cardsBusy) return; cardsKeep(k);
+  var L = CARD_LISTS.filter(function(x){ return x.k === k; })[0], D = cardsData(), a = cardsAudience(L, D[k]), w = cardsWords(L), tag = cardsTag(L), st = document.getElementById('cd-st-' + k);
+  if (!a.list.length || /\[DATE\]/.test(w.body)) return;
+  if (officeMail !== true){ toast(NO_OFFICE_TEXT); return; }
+  if (!confirm('Send \u201c' + fillBlast(w.subject, blastFields(a.list[0])) + '\u201d to ' + a.list.length + (a.list.length === 1 ? ' person' : ' people') + ' now? Each gets their own email from ' + (officeFrom || 'the office mailbox') + '.')) return;
+  cardsBusy = true; cardsPreview(k); if (st) st.textContent = 'Sending\u2026 keep this page open.';
+  var today = new Date().toISOString().slice(0, 10);
+  fetch(CRM_ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action: 'blast', key: KEY, tag: tag, subject: w.subject.trim(), body: cardsFill(L, w.body) + CARD_FOOT, to: a.list.slice(0, 50).map(blastFields) }) })
+    .then(function(r){ return r.json(); })
+    .then(function(d){
+      cardsBusy = false;
+      if (!d || !d.ok){ renderCards(); var s2 = document.getElementById('cd-st-' + k); if (s2) s2.innerHTML = '<strong style="color:#b45309;">Not sent: ' + esc(d && d.error || 'no answer') + '</strong>'; return; }
+      (d.sent || []).forEach(function(id){ var l = leadById(id); if (!l) return; var m = fuParse(l.crmnotes); m.em = (m.em ? m.em + ',' : '') + tag + '@' + today; l.crmnotes = fuCompose(m); });
+      saveLocal(); renderCards();
+      var s3 = document.getElementById('cd-st-' + k); if (s3) s3.innerHTML = '<strong style="color:#0F6E56;">' + (d.sent || []).length + ' sent.</strong>' + ((d.failed || []).length ? ' <span style="color:#b45309;">' + d.failed.length + ' not sent.</span>' : '');
+    })
+    .catch(function(){ cardsBusy = false; renderCards(); toast('No connection'); });
+}
+function renderCards(){
+  var box = document.getElementById('cardsPanel'); if (!box || !cardsOpen) return;
+  if (cardsShow) cardsKeep(cardsShow);
+  var head = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><div style="font-weight:800;font-size:15px;">&#128179; Cards on file</div><button onclick="toggleCards(false)" style="background:none;border:none;font-size:20px;line-height:1;color:#707070;cursor:pointer;" aria-label="Close">&times;</button></div>';
+  var D = cardsData(), h = head;
+  if (!billing) h += '<div style="font-size:12.5px;color:#707070;margin-top:6px;">Loading the billing from Sweep&amp;Go&hellip; the new-customer list below does not need it.</div>';
+  CARD_LISTS.forEach(function(L){
+    var rows = D[L.k], a = cardsAudience(L, rows), owed = rows.reduce(function(s, r){ return s + (r.owed || 0); }, 0);
+    h += '<div class="cd-list" data-k="' + L.k + '"><h4 style="font-size:13px;font-weight:800;margin:14px 0 2px;">' + L.title + ' <span style="font-weight:400;color:#707070;">(' + rows.length + (owed ? ' \u00b7 ' + money(owed) : '') + ')</span></h4><div style="font-size:11.5px;color:#707070;margin-bottom:4px;">' + L.sub + '</div>';
+    if (L.k === 'check' && !D.ptype){ h += '<div style="font-size:12.5px;color:#7a5c00;background:#FFF8E1;border-radius:10px;padding:8px 11px;">This list fills in once the newest Code.gs is pasted and deployed.</div></div>'; return; }
+    if (L.k !== 'new' && !billing){ h += '</div>'; return; }
+    h += rows.length ? rows.map(function(r){ var id = jq(r.l.id), fu = fuParse(r.l.crmnotes);
+      return '<div class="cd-row" style="border-top:1px solid #f1f3f2;padding:6px 0;font-size:12.5px;"><a href="#card-' + esc(r.l.id) + '" onclick="jumpToLead(\'' + id + '\');return false;" style="color:#0F6E56;font-weight:700;">' + esc(r.l.name || '') + '</a> <span style="color:#555;">' + esc(r.why) + '</span>' + (r.mail && !L.noMail ? ' <span style="color:#707070;">\u00b7 ' + esc(r.mail) + '</span>' : '') +
+        (L.k === 'new' ? '<div style="margin-top:2px;">' + ['cc', 'ta'].map(function(w){ return '<label style="display:inline-flex;align-items:center;gap:5px;margin-right:12px;min-height:34px;font-weight:600;"><input type="checkbox" ' + (fu[w] ? 'checked' : '') + ' onchange="cardsReady(\'' + id + '\',\'' + w + '\',this.checked)"> ' + (w === 'cc' ? 'Card on file' : 'Terms accepted') + '</label>'; }).join('') + '</div>' : '') + '</div>'; }).join('')
+      : '<div style="font-size:12.5px;color:#188663;">Nobody. &#127881;</div>';
+    if (rows.length && !L.noMail){
+      var w = cardsWords(L), open = cardsShow === L.k;
+      h += '<div style="margin-top:6px;"><button class="cbtn" onclick="cardsCompose(\'' + L.k + '\')">&#9993;&#65039; ' + (open ? 'Hide the email' : 'Email ' + a.list.length + ' of them') + '</button>' + (a.sent ? ' <span style="font-size:11.5px;color:#707070;">' + a.sent + ' already emailed</span>' : '') + '</div>';
+      if (open) h += '<div style="background:#F7FAF8;border-radius:10px;padding:10px;margin-top:6px;"><input id="cd-subj-' + L.k + '" value="' + esc(w.subject) + '" oninput="cardsPreview(\'' + L.k + '\')" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:8px;font-size:13px;font-family:inherit;margin-bottom:6px;">' +
+        '<textarea id="cd-body-' + L.k + '" rows="9" oninput="cardsPreview(\'' + L.k + '\')" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:8px;font-size:13px;font-family:inherit;line-height:1.45;">' + esc(w.body) + '</textarea>' +
+        '<div style="font-size:11px;color:#707070;margin:4px 0;">{first} becomes their first name; {link} becomes your Pay now link' + (payLink() ? '' : ' (none saved yet: set it under Billing, or the email says to use the invitation)') + '.</div>' +
+        '<pre id="cd-pv-' + L.k + '" style="white-space:pre-wrap;background:#fff;border:1px solid #e3e8e5;border-radius:8px;padding:9px;font-size:12px;font-family:inherit;line-height:1.45;max-height:260px;overflow:auto;margin:0 0 6px;"></pre>' +
+        '<button class="copybtn" id="cd-send-' + L.k + '" onclick="cardsSend(\'' + L.k + '\')" style="background:#0F6E56;color:#fff;border-color:#0F6E56;"></button> <span id="cd-st-' + L.k + '" style="font-size:12px;"></span></div>';
+    }
+    h += '</div>';
+  });
+  h += '<div style="font-size:11px;color:#707070;margin-top:12px;line-height:1.5;">Sweep&amp;Go does not tell us directly whether a card is on file. These lists read its invoices: paid by card or not, failed or overdue. The new-customer list uses the two tick boxes, because a new customer has no invoice yet. Former customers who owe are on the Billing card. Each email goes to a person once' + ' (card failed: once a month).</div>';
+  box.innerHTML = h;
+  if (cardsShow) cardsPreview(cardsShow);
+}
 function toggleCustReview(force){
   crOpen = typeof force === 'boolean' ? force : !crOpen;
   var p = document.getElementById('crPanel'); if (!p) return;
@@ -7985,10 +8105,10 @@ function renderEmp(){
 function settleRedraw(){ if (!activeSettled()) return; var a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return; try { render(); } catch (e) {} }
 function loadBilling(force){
   if (!CRM_ENDPOINT) return;
-  if (!force){ try { var c = JSON.parse(localStorage.getItem('clpps_billing') || 'null'); if (c && c.at && Date.now() - c.at < 3600000){ billing = c.data; renderBilling(); if (crOpen) renderCustReview(); settleRedraw(); return; } } catch (e) {} }
+  if (!force){ try { var c = JSON.parse(localStorage.getItem('clpps_billing') || 'null'); if (c && c.at && Date.now() - c.at < 3600000){ billing = c.data; renderBilling(); if (crOpen) renderCustReview(); if (cardsOpen) renderCards(); settleRedraw(); return; } } catch (e) {} }
   fetch(CRM_ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action: 'billing', key: KEY }) })
     .then(function(r){ return r.json(); })
-    .then(function(d){ if (d && d.ok && (d.months || d.empty)){ billing = d; try { localStorage.setItem('clpps_billing', JSON.stringify({ at: Date.now(), data: d })); } catch (e) {} renderBilling(); renderRisk(); renderDormant(); renderCash(); renderSchedule(); renderUnderTable(); renderRevenue(); renderDeo(); renderTerritory(); renderFoldSums(); renderGlance(); if (ownerOpen) renderOwner(); if (crOpen) renderCustReview(); settleRedraw(); } })
+    .then(function(d){ if (d && d.ok && (d.months || d.empty)){ billing = d; try { localStorage.setItem('clpps_billing', JSON.stringify({ at: Date.now(), data: d })); } catch (e) {} renderBilling(); renderRisk(); renderDormant(); renderCash(); renderSchedule(); renderUnderTable(); renderRevenue(); renderDeo(); renderTerritory(); renderFoldSums(); renderGlance(); if (ownerOpen) renderOwner(); if (crOpen) renderCustReview(); if (cardsOpen) renderCards(); settleRedraw(); } })
     .catch(function(){});
 }
 function billingKind(name){
