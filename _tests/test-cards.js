@@ -13,7 +13,7 @@ ok('the script sends how each customer\'s newest invoice is paid', /ptype\[pk\] 
   const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
   const L = o => Object.assign({ type:'ACTIVATE', status:'closed', service:'weekly', dogs:'1', zip:'63376', price:'$85/mo', created:'2026-01-01T12:00:00Z', crmnotes:'[CD:2026-01-01] ' }, o);
   const rows = [
-    L({ id:'N1', name:'New Nora', email:'nora@gmail.com', status:'called', crmnotes:'[SD:' + day(3) + '] [QA:a] ' }),
+    L({ id:'N1', name:'New Nora', email:'nora@gmail.com', phone:'6365550101', status:'called', crmnotes:'[SD:' + day(3) + '] [QA:a] ' }),
     L({ id:'N2', name:'Ready Rita', email:'rita@gmail.com', status:'called', crmnotes:'[SD:' + day(4) + '] [QA:a] [CC:2026-12-01] [TA:2026-12-01] ' }),
     L({ id:'F1', name:'Failed Fred', email:'fred@gmail.com' }),
     L({ id:'F2', name:'Failed Flo', email:'' }),
@@ -44,6 +44,14 @@ ok('the script sends how each customer\'s newest invoice is paid', /ptype\[pk\] 
   await p.evaluate(() => { localStorage.removeItem('clpps_billing'); loadBilling(true); toggleCards(true); }); await p.waitForTimeout(800);
   const text = async k => (await p.textContent('.cd-list[data-k="' + k + '"]')).replace(/\s+/g, ' ');
   ok('new customers who still need a card or the Terms are their own list, soonest first visit first; one who is ready is not on it', /\(1\)/.test(await text('new')) && /New Nora first visit .* needs card on file and Terms accepted/.test(await text('new')) && !/Ready Rita/.test(await text('new')), await text('new'));
+  const chip = await p.textContent('#chips .chip:has-text("Needs card or Terms")');
+  ok('the front page has a tab for them, with the count', /Needs card or Terms \(1\)/.test(chip), chip);
+  await p.click('#chips .chip:has-text("Needs card or Terms")'); await p.waitForTimeout(400);
+  const shown = await p.$$eval('#list [id^="card-"]', els => els.map(e => e.id));
+  ok('the tab shows only those customers', shown.length === 1 && shown[0] === 'card-N1', shown.join());
+  const tx = decodeURIComponent(await p.getAttribute('.cd-list[data-k="new"] .cd-text', 'href').catch(() => '') || '');
+  ok('each one has a Text button with the message written: no service until the card and the Terms are done', /^sms:/.test(tx) && /We can’t start service until a card is on file and the Terms of Service are accepted/.test(tx) && /Hi New,/.test(tx), tx);
+  await p.evaluate(() => setFilter('all'));
   ok('card failed: active customers whose card did not go through, with what and since when', /Card failed \(2 · \$245\)/.test(await text('failed')) && /Failed Fred \$160 unpaid since Nov 1 · 2 invoices/.test(await text('failed')) && /Failed Flo .* no email on file: call or text/.test(await text('failed')), await text('failed'));
   ok('no card on file and behind is a separate list', /behind \(2 · \$340\)/.test(await text('nocard')) && /Overdue Ollie \$255 unpaid since Oct 1/.test(await text('nocard')) && /Optout Opal .* unsubscribed: call or text/.test(await text('nocard')), await text('nocard'));
   ok('a former customer who owes is on none of them', !/Gone Gina/.test(await p.textContent('#cardsPanel')));
@@ -71,7 +79,7 @@ ok('the script sends how each customer\'s newest invoice is paid', /ptype\[pk\] 
   ok('it goes to the one who has not unsubscribed', s2 && s2.to.length === 1 && s2.to[0].id === 'O1' && s2.tag === 'card-onfile' && /by January 15/.test(s2.body));
   // new customers: tick the boxes from the list
   await p.click('.cd-list[data-k="new"] button:has-text("Email 1 of them")'); await p.waitForTimeout(200);
-  ok('the new-customer email says both steps and what happens if they are not done', /Put a credit or debit card on file/.test(await p.textContent('#cd-pv-new')) && /Accept our Terms of Service/.test(await p.textContent('#cd-pv-new')) && /move your visit to the next available day/.test(await p.textContent('#cd-pv-new')));
+  ok('the new-customer email says both steps and what happens if they are not done', /We can’t start service until two things are done/.test(await p.textContent('#cd-pv-new')) && /Put a credit or debit card on file/.test(await p.textContent('#cd-pv-new')) && /Accept our Terms of Service/.test(await p.textContent('#cd-pv-new')) && /move your visit to the next available day/.test(await p.textContent('#cd-pv-new')));
   const cbs = await p.$$('.cd-list[data-k="new"] input[type=checkbox]'); await cbs[0].click().catch(() => {}); await p.waitForTimeout(250);
   ok('ticking Card on file there saves it on the card', posts.some(x => x.action === 'update' && x.id === 'N1' && /\[CC:\d{4}-\d\d-\d\d\]/.test(x.notes)) && /needs Terms accepted/.test(await text('new')));
   const cb2 = await p.$$('.cd-list[data-k="new"] input[type=checkbox]'); await cb2[1].click().catch(() => {}); await p.waitForTimeout(250);

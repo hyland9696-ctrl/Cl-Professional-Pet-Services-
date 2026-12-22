@@ -657,7 +657,11 @@ var ANSWER_FILTERS = [
   /* The list is in date order now, so an overdue follow-up no longer floats
      to the top on its own. This gathers them instead - a deliberate tap
      rather than a rule that quietly reshuffled everything else. */
-  {k:'followup',   label:'\uD83D\uDD14 Follow-up due'}
+  {k:'followup',   label:'\uD83D\uDD14 Follow-up due'},
+  /* Jesse: "a tab that shows my new customers that haven't accepted the terms
+     of service or put a card on file". The same people as the first list
+     under Cards on file, one tap from the front page. */
+  {k:'notready',   label:'\uD83D\uDCB3 Needs card or Terms'}
 ];
 /* The page used to open on All: five new leads somewhere among a hundred
    customers and everyone who ever said no. It opens on what is waiting on
@@ -690,6 +694,7 @@ function firstVisitPending(l){
   if (st !== 'closed') return true;                                   // said yes, not started yet
   return !!fu.sd && fu.sd >= yday;                                    // active, first visit today, tomorrow or later
 }
+function notReady(l){ return isLead(l) && !fuParse(l.crmnotes).tm && firstVisitPending(l) && readyMissing(l).length > 0; }
 function readyMissing(l){ var fu = fuParse(l.crmnotes), out = []; if (!fu.cc) out.push('card on file'); if (!fu.ta) out.push('Terms accepted'); return out; }
 /* the first visit is today or tomorrow and something is missing */
 function readyWarn(l){
@@ -708,7 +713,7 @@ function setReady(id, which, on){
 function readyText(l){
   var first = String(l.name || '').trim().split(/\s+/)[0] || 'there', sd = fuParse(l.crmnotes).sd;
   return 'Hi ' + first + ", it's Jesse with CL Professional Pet Services. " + (sd ? 'Your first visit is ' + niceDate(sd) + '. ' : 'We are getting your first visit set up. ') +
-    'Before we can come out, please open the email from Sweep&Go, put a card on file and accept the Terms of Service in your account. If it is not done before we arrive that morning, we will have to move your visit to another day. Can\'t find the email? Reply here and I will send it again.';
+    'We can\u2019t start service until a card is on file and the Terms of Service are accepted. Please open the email from Sweep&Go and do both in your account. If it is not done before we arrive that morning, we will have to move your visit to another day. Can\'t find the email? Reply here and I will send it again.';
 }
 function readyRow(l){
   if (!firstVisitPending(l)) return '';
@@ -943,7 +948,7 @@ function numbersOpen(){
    that was already live looked as if it had not worked. BUILD is stamped
    into this file and into version.json by tools/stamp-assets.py; when the
    two differ, a bar across the top offers the reload. */
-var BUILD = '625cab32';
+var BUILD = '8c0a0374';
 function checkBuild(){
   try {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; })
@@ -2680,6 +2685,7 @@ function visible(){
     else if (filter === 'saidno'){ if (quoteState(l) !== 'declined') return false; }
     else if (filter === 'interested'){ if (quoteState(l) === 'declined' || st === 'lost') return false; }
     else if (filter === 'followup'){ if (!followupDue(l)) return false; }
+    else if (filter === 'notready'){ if (!notReady(l)) return false; }
     else if (filter === 'tocheck'){ if (!checkInfo(l)) return false; }
     else if (filter !== 'all' && st !== filter) return false;
     if (!s) return true;
@@ -7414,7 +7420,7 @@ var CARD_FOOT = '\n\n\u2014 Jesse\nCL Professional Pet Services LLC \u00b7 St. P
 var CARD_LISTS = [
   { k: 'new', tag: 'card-new', title: '&#127381; New customers: card and Terms before the first visit', sub: 'The most important list. No first visit until both are done in Sweep&amp;Go. Tick the boxes as you see them done; a ticked customer drops off.',
     subject: '{first}, two quick steps before your first visit',
-    body: 'Hi {first},\n\nIt\u2019s Jesse with CL Professional Pet Services. We are looking forward to your first visit!\n\nBefore we can come out, two things need to be done in your Sweep&Go client account:\n\n1. Put a credit or debit card on file.\n2. Accept our Terms of Service.\n\nYou can do both here: {link}\n\nBoth need to be done before we arrive on the morning of your first visit. If they are not, we will have to move your visit to the next available day on your route. There is no charge for a visit moved for this reason.\n\nWe never take card numbers by phone, text or email. Can\u2019t find your account invitation? Reply here, or call or text (636) 375-4342, and we will send it again.' },
+    body: 'Hi {first},\n\nIt\u2019s Jesse with CL Professional Pet Services. We are looking forward to your first visit!\n\nWe can\u2019t start service until two things are done in your Sweep&Go client account:\n\n1. Put a credit or debit card on file.\n2. Accept our Terms of Service.\n\nYou can do both here: {link}\n\nBoth need to be done before we arrive on the morning of your first visit. If they are not, we will have to move your visit to the next available day on your route. There is no charge for a visit moved for this reason.\n\nWe never take card numbers by phone, text or email. Can\u2019t find your account invitation? Reply here, or call or text (636) 375-4342, and we will send it again.' },
   { k: 'failed', tag: 'card-failed', monthly: true, title: '&#128179; Card failed', sub: 'Active customers with a card on file that did not go through. Usually an expired card: a quick fix.',
     subject: '{first}, your card didn\u2019t go through',
     body: 'Hi {first},\n\nIt\u2019s Jesse with CL Professional Pet Services. The card we have on file for your yard service didn\u2019t go through. It is usually an expired card or a new card number.\n\nYou can update it in about a minute here: {link}\n\nOnce the card is updated, the open invoice is paid from it and there is nothing else to do. Any trouble, reply here or call or text me at (636) 375-4342.\n\nThank you!' },
@@ -7433,7 +7439,7 @@ function toggleCards(force){
 function cardsTag(L){ return L.monthly ? L.tag + '-' + new Date().toISOString().slice(0, 7) : L.tag; }
 function cardsData(){
   var D = { 'new': [], failed: [], nocard: [], check: [], ptype: !!(billing && billing.ptype) };
-  leads.forEach(function(l){ if (!isLead(l) || fuParse(l.crmnotes).tm) return; if (firstVisitPending(l) && readyMissing(l).length){ var sd = fuParse(l.crmnotes).sd; D['new'].push({ l: l, sd: sd || '9999', why: (sd ? 'first visit ' + shortDay(sd) : 'no first visit date yet') + ' \u00b7 needs ' + readyMissing(l).join(' and ') }); } });
+  leads.forEach(function(l){ if (!isLead(l) || fuParse(l.crmnotes).tm) return; if (notReady(l)){ var sd = fuParse(l.crmnotes).sd; D['new'].push({ l: l, sd: sd || '9999', why: (sd ? 'first visit ' + shortDay(sd) : 'no first visit date yet') + ' \u00b7 needs ' + readyMissing(l).join(' and ') }); } });
   D['new'].sort(function(a, b){ return a.sd < b.sd ? -1 : a.sd > b.sd ? 1 : 0; });
   if (!billing) return D;
   var isNew = {}; D['new'].forEach(function(r){ isNew[r.l.id] = 1; });
@@ -7501,7 +7507,7 @@ function renderCards(){
     if (L.k !== 'new' && !billing){ h += '</div>'; return; }
     h += rows.length ? rows.map(function(r){ var id = jq(r.l.id), fu = fuParse(r.l.crmnotes);
       return '<div class="cd-row" style="border-top:1px solid #f1f3f2;padding:6px 0;font-size:12.5px;"><a href="#card-' + esc(r.l.id) + '" onclick="jumpToLead(\'' + id + '\');return false;" style="color:#0F6E56;font-weight:700;">' + esc(r.l.name || '') + '</a> <span style="color:#555;">' + esc(r.why) + '</span>' + (r.mail && !L.noMail ? ' <span style="color:#707070;">\u00b7 ' + esc(r.mail) + '</span>' : '') +
-        (L.k === 'new' ? '<div style="margin-top:2px;">' + ['cc', 'ta'].map(function(w){ return '<label style="display:inline-flex;align-items:center;gap:5px;margin-right:12px;min-height:34px;font-weight:600;"><input type="checkbox" ' + (fu[w] ? 'checked' : '') + ' onchange="cardsReady(\'' + id + '\',\'' + w + '\',this.checked)"> ' + (w === 'cc' ? 'Card on file' : 'Terms accepted') + '</label>'; }).join('') + '</div>' : '') + '</div>'; }).join('')
+        (L.k === 'new' ? '<div style="margin-top:2px;">' + (smsDigits(r.l) ? '<a class="cd-text" href="sms:' + esc(smsDigits(r.l)) + '?&body=' + encodeURIComponent(readyText(r.l)).replace(/'/g, '%27') + '" onclick="textLead(\'' + id + '\')" style="display:inline-block;background:#188663;color:#fff;border-radius:8px;padding:6px 10px;min-height:34px;line-height:22px;font-size:12px;text-decoration:none;margin-right:10px;">&#128172; Text</a>' : '') + ['cc', 'ta'].map(function(w){ return '<label style="display:inline-flex;align-items:center;gap:5px;margin-right:12px;min-height:34px;font-weight:600;"><input type="checkbox" ' + (fu[w] ? 'checked' : '') + ' onchange="cardsReady(\'' + id + '\',\'' + w + '\',this.checked)"> ' + (w === 'cc' ? 'Card on file' : 'Terms accepted') + '</label>'; }).join('') + '</div>' : '') + '</div>'; }).join('')
       : '<div style="font-size:12.5px;color:#188663;">Nobody. &#127881;</div>';
     if (rows.length && !L.noMail){
       var w = cardsWords(L), open = cardsShow === L.k;
@@ -9520,6 +9526,7 @@ function render(){
     return quoteState(l) !== 'declined' && st !== 'lost' && st !== 'cancelled';
   }).length;
   counts.followup = leads.filter(followupDue).length;
+  counts.notready = leads.filter(notReady).length;
   counts.todo = leads.filter(isTodo).length;
   try { counts.tocheck = checkList().length; } catch (e) { counts.tocheck = 0; }
   // "New" on its own read as more than "Interested", because a refusal we
