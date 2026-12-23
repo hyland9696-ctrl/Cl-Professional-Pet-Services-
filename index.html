@@ -376,7 +376,7 @@
     .zip-msg .fixmail:hover{background:#0F6E56;}
     .nav-links button[aria-current="page"]{color:#0F6E56;font-weight:600;}
   </style>
-  <script src="/pricing.js?v=2546a7d2"></script>
+  <script src="/pricing.js?v=c786a2b3"></script>
   <script defer src="/contact-check.js?v=b4a5b7a1"></script>
   <script src="/lead-source.js?v=9d546e78"></script>
   <script defer src="/reviews.js?v=0d1bf809"></script>
@@ -473,6 +473,11 @@
           <div class="icon"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
           <h3>Deodorize &amp; Sanitize</h3>
           <p>Optional yard deodorizing and kennel-area sanitizing add-on that kills odor-causing bacteria and keeps things fresh. Seasonal: we pause it once it drops below 50&deg; and pick it back up when it warms.</p>
+        </div>
+        <div class="service-card">
+          <div class="icon"><svg viewBox="0 0 24 24"><path d="M4 10h16l-1.5 9a2 2 0 0 1-2 1.7h-9a2 2 0 0 1-2-1.7z"/><path d="M2.5 10h19"/><path d="M8 6.5l1.2-2.2L11 6.2M13.5 6l1.3-2 1.6 2.2"/></svg></div>
+          <h3>Cat Litter Box Exchange <span style="background:#FFD23F;color:#0A4F3E;font-size:11px;font-weight:800;border-radius:10px;padding:2px 8px;vertical-align:middle;">NEW</span></h3>
+          <p>We drop off clean, lined litter boxes filled with fresh litter and take your used ones away. Swapped on your porch, weekly or every other week, from 0 a visit. With yard service or on its own. <a href="/litter-box-exchange/" style="color:#0F6E56;font-weight:700;">See how it works &rarr;</a></p>
         </div>
       </div>
     </div>
@@ -940,6 +945,26 @@
             <div class="form-field"><label for="qf2-name">Name</label><input id="qf2-name" type="text" required autocomplete="name" /></div>
             <div class="form-field"><label for="qf2-phone">Phone</label><input id="qf2-phone" type="tel" required autocomplete="tel" /></div>
           </div>
+        <!-- Litter box exchange (23 Dec 2026): its own schedule, whatever the
+             yard plan is. Picking a schedule opens the box count. -->
+        <div class="q-label" id="q-lb-label">Have cats too? Add a litter box exchange</div>
+        <p class="q-hint" style="font-size:13px;color:#555;margin:-4px 0 10px;line-height:1.5;">We drop off clean, lined litter boxes filled with fresh litter and take the used ones away. Nobody comes inside. <a href="/litter-box-exchange/" target="_blank" rel="noopener" style="color:#0F6E56;font-weight:600;">How it works</a></p>
+        <div class="opt-grid" id="q-lb-grid">
+          <button class="opt-card sel" data-v="none" onclick="qSet('lb','none',this)"><div class="oc-big">No thanks</div><div class="oc-sub">No cats, or not right now</div></button>
+          <button class="opt-card" data-v="weekly" onclick="qSet('lb','weekly',this)"><div class="oc-big">Weekly swap</div><div class="oc-sub">$20 a visit for the first box</div></button>
+          <button class="opt-card" data-v="biweekly" onclick="qSet('lb','biweekly',this)"><div class="oc-big">Every other week</div><div class="oc-sub">$25 a visit for the first box</div></button>
+        </div>
+        <div id="q-lb-more" style="display:none;">
+          <div class="q-label">How many litter boxes?</div>
+          <div class="opt-grid" id="q-pans">
+            <button class="opt-card sel" data-v="1" onclick="qSet('pans','1',this)"><div class="oc-big">1</div><div class="oc-sub">box</div></button>
+            <button class="opt-card" data-v="2" onclick="qSet('pans','2',this)"><div class="oc-big">2</div><div class="oc-sub">+$10 a visit</div></button>
+            <button class="opt-card" data-v="3" onclick="qSet('pans','3',this)"><div class="oc-big">3</div><div class="oc-sub">+$20 a visit</div></button>
+            <button class="opt-card" data-v="4" onclick="qSet('pans','4',this)"><div class="oc-big">4</div><div class="oc-sub">+$30 a visit</div></button>
+          </div>
+          <label style="display:flex;align-items:flex-start;gap:10px;font-size:14px;line-height:1.5;margin:10px 0 4px;"><input type="checkbox" id="q-lb-brand" onchange="q.lbbrand = this.checked; qPrice();" style="width:20px;height:20px;margin-top:1px;accent-color:#188663;"> <span>I want a name-brand litter instead of your house litter (unscented clumping): <strong>+$5 a visit</strong>. Tell us which one in the notes.</span></label>
+          <div id="q-lb-sum" style="font-size:13.5px;font-weight:700;color:#0F6E56;margin:6px 0 2px;"></div>
+        </div>
           <div class="form-row">
             <div class="form-field"><label for="qf2-email">Email</label><input id="qf2-email" type="email" required autocomplete="email" placeholder="We send your quote here in writing" /></div>
             <div class="form-field addr-wrap"><label for="qf2-addr">Service Address</label>
@@ -1061,10 +1086,10 @@
     <div style="max-width:760px;margin:40px auto;background:#fff;border-radius:16px;padding:34px;position:relative;">
       <button onclick="qTos(false)" aria-label="Close terms" style="position:absolute;top:14px;right:16px;background:none;border:none;font-size:26px;cursor:pointer;color:#707070;">&times;</button>
       <h2 style="font-size:24px;margin-bottom:6px;">Terms of Service</h2>
-      <p style="font-size:12px;color:#707070;margin-bottom:18px;">CL Professional Pet Services LLC &middot; St. Peters, Missouri &middot; Last updated 12/16/2026</p>
+      <p style="font-size:12px;color:#707070;margin-bottom:18px;">CL Professional Pet Services LLC &middot; St. Peters, Missouri &middot; Last updated 12/23/2026</p>
       <div style="font-size:14px;color:#444;line-height:1.75;display:flex;flex-direction:column;gap:12px;">
         <p>These Terms of Service ("Terms") are an agreement between CL Professional Pet Services LLC ("CLPPS," "we," "us") and you, the client. By accepting these Terms or by starting service with us, you agree to them.</p>
-        <p><strong>1. Our services.</strong> We remove pet waste from the yard at the service address you give us, on the schedule you choose: twice a week, weekly, every other week, or a one-time cleanup. Every visit includes a full-yard sweep, haul-away of the waste, and latching your gate before we leave. You get a notice when we are on the way and a photo when the visit is done.</p>
+        <p><strong>1. Our services.</strong> We remove pet waste from the yard at the service address you give us, on the schedule you choose: twice a week, weekly, every other week, or a one-time cleanup. Every visit includes a full-yard sweep, haul-away of the waste, and latching your gate before we leave. You get a notice when we are on the way and a photo when the visit is done. We also offer a cat litter box exchange, described in section 10.</p>
         <p><strong>2. Quotes &amp; pricing.</strong> New recurring clients are charged a one-time $40 initial clean on the first invoice. It is waived only where your quote says so, for example when you come through a customer&rsquo;s referral link or a welcome-back offer.</p>
         <ul style="margin:-4px 0 0 20px;"><li>A quote is honored for 6 months from the date it is issued.</li><li>Quotes assume a serviceable yard of up to &frac14; acre and the number of dogs you told us. We may check lot size against county records. If your yard is materially larger, we will agree an adjusted price with you before service begins.</li><li>A yard with heavy accumulation or many dogs may need a larger initial clean, or a first cleanup that takes significantly more time than a standard visit. Any extra charge is quoted and agreed with you before the extra work is done.</li><li>A one-time cleanup is priced for up to 30 minutes on site. If the yard needs longer, we tell you the cost before we continue.</li><li>There are no hidden fees.</li></ul>
         <p><strong>3. Before your first visit.</strong> Service starts only after two steps are done in your Sweep&amp;Go client account: a valid credit or debit card is on file, and you have accepted these Terms of Service there. We email you the account invitation once your start is confirmed; please complete both steps as soon as it arrives. If both steps are not complete before we arrive on the morning of your first visit, we will have to reschedule that visit to the next available day on your route, and we will let you know. There is no charge for a visit rescheduled for this reason. For service paid in advance, such as a gift, the card step applies when the paid months end.</p>
@@ -1076,15 +1101,17 @@
         <ul style="margin:-4px 0 0 20px;"><li>Safe, clear access to the yard on your service day: gates unlocked, and any gate code kept current in your client account.</li><li>Keeping your dogs inside or secured while we are in the yard.</li><li>Telling us right away if the number of dogs on the property changes. Your price may change to match.</li><li>Paying all balances when they are due.</li></ul>
         <p><strong>8. Yard access.</strong> If our technician cannot get into the yard, for example because the gate is locked or a dog is loose in the yard, the visit may be skipped and you will still be charged for it. We will let you know and try to come back when we can.</p>
         <p><strong>9. Weather &amp; safety.</strong> If weather or road conditions make a visit hazardous or impossible, we will service your yard as soon as it is safe, usually the next day or later that week. Our pricing is subscription based: when a visit is missed for weather or similar conditions, we clear the waste that has built up on our next visit rather than reducing that period&rsquo;s charge.</p>
-        <p><strong>10. Cancellation.</strong> Service is month to month, with no long-term contract. You may cancel at any time by letting us know in writing, by email, text or through your client account. There is no cancellation fee; the only charge on cancelling is the promotional difference described in section 6, if it applies. We may also end service at any time with written notice. Any unpaid balance is due when service ends.</p>
-        <p><strong>11. Liability.</strong> CLPPS is licensed and insured. We are not liable for damage to yards, gates, pets or other property, except to the extent the damage results from our gross negligence or willful misconduct. In any case, our total liability for any claim is limited to the amount you paid for service in the month the claim arose. We latch your gate before we leave; we are not responsible for a gate opened by someone else after our visit.</p>
-        <p><strong>12. Communications &amp; notices.</strong> You agree that we may contact you by phone, text message and email about your service and your account. Any written notice under these Terms, including notice of a price change, a change to these Terms, or cancellation, may be sent by email, text message or through our client management platform, and is considered received when sent to the contact details on file. You can stop marketing emails at any time with the unsubscribe link, or by replying STOP to a text.</p>
-        <p><strong>13. Privacy &amp; payment security.</strong> We never sell your details. We never take card numbers by phone, text, email or on our website; cards are entered only in your secure client account.</p>
-        <p><strong>14. Changes to these Terms.</strong> We may update these Terms. We will tell you in writing at least two (2) weeks before an update takes effect. Continuing service after that date means you accept the updated Terms.</p>
-        <p><strong>15. Governing law.</strong> These Terms are governed by the laws of the State of Missouri, without regard to conflict of law principles, regardless of the county or state in which service is provided.</p>
-        <p><strong>16. Severability.</strong> If any provision of these Terms is found to be unenforceable or invalid, that provision will be limited or eliminated to the minimum extent necessary, and the remaining provisions will remain in full force and effect.</p>
-        <p><strong>17. Entire agreement.</strong> These Terms, together with your quote and the terms of any promotion you accept, are the entire agreement between CL Professional Pet Services and you regarding the services described here, and replace any earlier verbal or written understandings.</p>
-        <p><strong>18. Agreement.</strong> By accepting these Terms or starting service with CL Professional Pet Services, both parties agree to the terms and responsibilities set out above.</p>
+        <p><strong>10. Litter box exchange.</strong> If you add our litter box exchange, we supply the litter boxes, liners and litter, and exchange clean, filled boxes for your used ones at the covered spot agreed with you (such as a porch or garage), on the schedule you choose: weekly or every other week. It is priced per visit by the number of litter boxes and billed monthly with the rest of your service. It may be purchased with or without yard service.</p>
+        <ul style="margin:-4px 0 0 20px;"><li>The litter boxes belong to CLPPS and are collected on your last visit.</li><li>Please set the used boxes out before our route arrives. If they are not out when we arrive, a $10 missed-visit charge applies and we exchange them on your next scheduled visit.</li><li>Boxes are filled with our house litter. A name-brand litter you ask for is $5 more per visit.</li><li>You remain responsible for scooping between visits.</li><li>We do not enter your home.</li><li>Sections 3 through 9 apply to litter box exchange the same way they apply to yard service.</li></ul>
+        <p><strong>11. Cancellation.</strong> Service is month to month, with no long-term contract. You may cancel at any time by letting us know in writing, by email, text or through your client account. There is no cancellation fee; the only charge on cancelling is the promotional difference described in section 6, if it applies. We may also end service at any time with written notice. Any unpaid balance is due when service ends.</p>
+        <p><strong>12. Liability.</strong> CLPPS is licensed and insured. We are not liable for damage to yards, gates, pets or other property, except to the extent the damage results from our gross negligence or willful misconduct. In any case, our total liability for any claim is limited to the amount you paid for service in the month the claim arose. We latch your gate before we leave; we are not responsible for a gate opened by someone else after our visit.</p>
+        <p><strong>13. Communications &amp; notices.</strong> You agree that we may contact you by phone, text message and email about your service and your account. Any written notice under these Terms, including notice of a price change, a change to these Terms, or cancellation, may be sent by email, text message or through our client management platform, and is considered received when sent to the contact details on file. You can stop marketing emails at any time with the unsubscribe link, or by replying STOP to a text.</p>
+        <p><strong>14. Privacy &amp; payment security.</strong> We never sell your details. We never take card numbers by phone, text, email or on our website; cards are entered only in your secure client account.</p>
+        <p><strong>15. Changes to these Terms.</strong> We may update these Terms. We will tell you in writing at least two (2) weeks before an update takes effect. Continuing service after that date means you accept the updated Terms.</p>
+        <p><strong>16. Governing law.</strong> These Terms are governed by the laws of the State of Missouri, without regard to conflict of law principles, regardless of the county or state in which service is provided.</p>
+        <p><strong>17. Severability.</strong> If any provision of these Terms is found to be unenforceable or invalid, that provision will be limited or eliminated to the minimum extent necessary, and the remaining provisions will remain in full force and effect.</p>
+        <p><strong>18. Entire agreement.</strong> These Terms, together with your quote and the terms of any promotion you accept, are the entire agreement between CL Professional Pet Services and you regarding the services described here, and replace any earlier verbal or written understandings.</p>
+        <p><strong>19. Agreement.</strong> By accepting these Terms or starting service with CL Professional Pet Services, both parties agree to the terms and responsibilities set out above.</p>
         <p style="font-size:12px;color:#707070;">Questions? Call or text (636) 375-4342 or email info@clpropetservices.com.</p>
       </div>
     </div>
@@ -1102,7 +1129,7 @@
   </a>
 
   <footer>
-    <div class="fl">&copy; 2026 CL Professional Pet Services LLC &middot; St. Peters, MO &middot; Licensed &amp; Insured<br><span style="font-size:11.5px;color:#707070;">Serving: <a href="/st-peters/">St. Peters</a> &middot; <a href="/st-charles/">St. Charles</a> &middot; <a href="/ofallon/">O'Fallon</a> &middot; <a href="/wentzville/">Wentzville</a> &middot; <a href="/cottleville/">Cottleville</a> &middot; <a href="/dardenne-prairie/">Dardenne Prairie</a> &middot; <a href="/lake-st-louis/">Lake St. Louis</a> &middot; <a href="/florissant/">Florissant</a> &middot; <a href="/creve-coeur/">Creve Coeur</a> &middot; <a href="/chesterfield/">Chesterfield</a> &middot; <a href="/wildwood/">Wildwood</a> &middot; <a href="/ballwin/">Ballwin</a> &middot; <a href="/st-louis/">St. Louis</a> &middot; <a href="/pacific/">Pacific</a> &middot; <a href="/belleville-il/">Belleville IL</a> &middot; <a href="/weldon-spring/">Weldon Spring</a> &middot; <a href="/eureka/">Eureka</a> &middot; <a href="/hazelwood/">Hazelwood</a> &middot; <a href="/maryland-heights/">Maryland Heights</a> &middot; <a href="/kirkwood/">Kirkwood</a> &middot; <a href="/ladue/">Ladue</a> &middot; <a href="/des-peres/">Des Peres</a> &middot; <a href="/fenton/">Fenton</a> &middot; <a href="/manchester/">Manchester</a> &middot; <a href="/arnold/">Arnold</a> &middot; <a href="/troy/">Troy</a> &middot; <a href="/edwardsville-il/">Edwardsville IL</a> &middot; <a href="/alton-il/">Alton IL</a> &middot; <a href="/collinsville-il/">Collinsville IL</a> &middot; <a href="/ofallon-il/">O'Fallon IL</a> &middot; <a href="/columbia-il/">Columbia IL</a> &middot; <a href="/waterloo-il/">Waterloo IL</a> &middot; <a href="/service-areas/"><strong>All areas &amp; ZIP codes</strong></a> &middot; <a href="/commercial/">Commercial &amp; HOA</a></span></div>
+    <div class="fl">&copy; 2026 CL Professional Pet Services LLC &middot; St. Peters, MO &middot; Licensed &amp; Insured<br><span style="font-size:11.5px;color:#707070;">Serving: <a href="/st-peters/">St. Peters</a> &middot; <a href="/st-charles/">St. Charles</a> &middot; <a href="/ofallon/">O'Fallon</a> &middot; <a href="/wentzville/">Wentzville</a> &middot; <a href="/cottleville/">Cottleville</a> &middot; <a href="/dardenne-prairie/">Dardenne Prairie</a> &middot; <a href="/lake-st-louis/">Lake St. Louis</a> &middot; <a href="/florissant/">Florissant</a> &middot; <a href="/creve-coeur/">Creve Coeur</a> &middot; <a href="/chesterfield/">Chesterfield</a> &middot; <a href="/wildwood/">Wildwood</a> &middot; <a href="/ballwin/">Ballwin</a> &middot; <a href="/st-louis/">St. Louis</a> &middot; <a href="/pacific/">Pacific</a> &middot; <a href="/belleville-il/">Belleville IL</a> &middot; <a href="/weldon-spring/">Weldon Spring</a> &middot; <a href="/eureka/">Eureka</a> &middot; <a href="/hazelwood/">Hazelwood</a> &middot; <a href="/maryland-heights/">Maryland Heights</a> &middot; <a href="/kirkwood/">Kirkwood</a> &middot; <a href="/ladue/">Ladue</a> &middot; <a href="/des-peres/">Des Peres</a> &middot; <a href="/fenton/">Fenton</a> &middot; <a href="/manchester/">Manchester</a> &middot; <a href="/arnold/">Arnold</a> &middot; <a href="/troy/">Troy</a> &middot; <a href="/edwardsville-il/">Edwardsville IL</a> &middot; <a href="/alton-il/">Alton IL</a> &middot; <a href="/collinsville-il/">Collinsville IL</a> &middot; <a href="/ofallon-il/">O'Fallon IL</a> &middot; <a href="/columbia-il/">Columbia IL</a> &middot; <a href="/waterloo-il/">Waterloo IL</a> &middot; <a href="/service-areas/"><strong>All areas &amp; ZIP codes</strong></a> &middot; <a href="/commercial/">Commercial &amp; HOA</a> &middot; <a href="/litter-box-exchange/">Litter box exchange</a></span></div>
     <div class="fr"><a href="tel:+16363754342">(636) 375-4342</a> &middot; <a href="mailto:info@clpropetservices.com">info@clpropetservices.com</a> &middot; <a href="/accessibility/">Accessibility</a> &middot; <a href="https://www.facebook.com/clpps1" rel="noopener">Facebook</a></div>
   </footer>
 </div>
@@ -1165,7 +1192,7 @@
       }).then(function(r){ return r.json(); }).catch(function(){ return null; });
     } catch (e) { return null; }
   }
-  var q = { zip:"", freq:"weekly", dogs:"1", yard:"small", deo:"none" };
+  var q = { zip:"", freq:"weekly", dogs:"1", yard:"small", deo:"none", lb:"none", pans:"1", lbbrand:false };
 
   function qGo(n){
     for (var i=1;i<=2;i++){
@@ -1365,7 +1392,17 @@
     for (var i = 0; i < els.length; i++) els[i].innerHTML = els[i].getAttribute(off ? 'data-off' : 'data-on');
   }
   document.addEventListener('clpps-public', function(){ qDeoRender(); qPrice(); });
+  /* The litter box exchange they picked, priced, or null. */
+  function qLitter(){
+    if (q.lb === 'none' || typeof clppsLitter !== 'function') return null;
+    return clppsLitter({ pans: q.pans, freq: q.lb, brand: q.lbbrand });
+  }
   function qPriceParts(){
+    var p = qPriceParts0();
+    if (p.manual) p.litter = qLitter();   // priced by hand, but the lead still says what they asked for
+    return p;
+  }
+  function qPriceParts0(){
     if (!PRICING || typeof clppsQuote !== 'function'){
       return { manual: true, reason: 'noprice' };
     }
@@ -1379,7 +1416,8 @@
     var off = qDeoSeason() !== 'on';
     // a neighbor who came through a customer's referral link: the initial clean is on us
     var viaRef = !once && typeof clppsLeadRef === 'function' && !!clppsLeadRef();
-    var p = clppsQuote({ zip: q.zip, dogs: q.dogs, freq: q.freq, deo: off ? 'none' : q.deo, waiveInitial: viaRef });
+    var p = clppsQuote({ zip: q.zip, dogs: q.dogs, freq: q.freq, deo: off ? 'none' : q.deo, waiveInitial: viaRef,
+                         pans: q.lb === 'none' ? 0 : q.pans, panFreq: q.lb, panBrand: q.lbbrand });
     p.viaRef = viaRef && !p.manual;
     // chosen, but not until the season reopens: on the lead, never in the price
     p.deoLater = off && q.deo !== 'none';
@@ -1396,6 +1434,11 @@
   }
   function qPrice(){
     var p = qPriceParts();
+    try {
+      var lbm = document.getElementById('q-lb-more'), lbs = document.getElementById('q-lb-sum'), lt = qLitter();
+      if (lbm) lbm.style.display = q.lb === 'none' ? 'none' : 'block';
+      if (lbs) lbs.textContent = lt && !lt.manual ? 'Litter box exchange: $' + lt.perVisit + ' a visit, about $' + lt.monthly + ' a month. No setup fee.' : '';
+    } catch (e) {}
     var priceEl = document.getElementById('q-price');
     var labelEl = document.getElementById('q-price-label');
     var noteEl = document.getElementById('q-price-note');
@@ -1431,7 +1474,8 @@
       noteEl.textContent = '$' + PRICING.onetime + ' covers the first ' + PRICING.onetimeMinutes +
         ' minutes on site, then $' + PRICING.onetimeBlockPrice + ' per extra ' + PRICING.onetimeBlock +
         ' minutes if the yard needs longer. Any number of dogs.' +
-        (p.deoAmt ? ' Includes $15 deodorize & sanitize.' : '') + ' Haul-away included.';
+        (p.deoAmt ? ' Includes $15 deodorize & sanitize.' : '') + ' Haul-away included.' +
+        (p.litter && !p.litter.manual ? ' Your litter box exchange is billed on its own: $' + p.litter.perVisit + ' a visit, about $' + p.litter.monthly + ' a month.' : '');
     } else {
       // Every other week is under weekly again (9 Nov 2026); the old line
       // explaining why it cost more is gone with the premium.
@@ -1444,6 +1488,7 @@
         '<strong style="color:#fff;">FREE</strong> &mdash; first invoice is just <strong style="color:#fff;">$' + p.first + '</strong>. ' +
         (p.viaRef ? 'Plus <strong style="color:#fff;">10% off your first 3 months</strong> ($' + Math.round(p.total * 0.9) + '/mo), taken off your invoices. ' : '');
       noteEl.innerHTML = eowNote + (p.deoMo ? 'Includes ' + p.treatments + '\u00d7 $15 deodorize/mo. ' : '') +
+        (p.litterMo ? 'Includes your litter box exchange (' + p.litter.pans + (p.litter.pans === 1 ? ' box' : ' boxes') + ', ' + (p.litter.freq === 'biweekly' ? 'every other week' : 'weekly') + '): about $' + p.litterMo + '/mo. Yard service alone is $' + p.yardMo + '/mo. ' : '') +
         (p.initial
           ? 'First invoice $' + p.first + ', which includes your one-time $' + PRICING.initialClean + ' initial clean. '
           : promo) +
@@ -1708,6 +1753,7 @@
                : (qDeoSeason() !== 'on' ? 'WANTS IT WHEN THE SEASON REOPENS: ' : '') +
                  (q.deo === 'every' ? 'every visit ($15/treatment)' : 'every other visit ($15/treatment)'),
       Deodorize_Season: qDeoSeason() === 'on' ? 'on' : 'off (paused for cold weather; not in this price)',
+      Litter_Box_Exchange: (function(){ var lt = p.litter || qLitter(); return !lt ? 'no' : lt.manual ? 'YES: ' + lt.pans + ' boxes (custom quote)' : 'YES: ' + lt.text; })(),
       Manual_Review: p.manual ? 'YES' : 'no',
       Manual_Reason: p.manual ? qManualReason(p) : '',
       Hero_Discount: document.getElementById('qf2-hero').checked
@@ -1742,6 +1788,8 @@
                 '[QA:' + (kind === 'ACTIVATE' ? 'a' : (kind === 'DECLINED' ? 'd' : 'w')) + '] ' +
                 // [MR:] says WHY there is no price, so nobody has to guess
                 (p.manual ? '[MR:' + (p.reason || 'unknown') + '] ' : '') +
+                // [LB:boxes@schedule@b]: a litter box exchange, b when they want name-brand litter
+                (q.lb !== 'none' ? '[LB:' + q.pans + '@' + q.lb + (q.lbbrand ? '@b' : '') + '] ' : '') +
                 (why || ''),
       type: kind,
       name: v.name, phone: v.phone, email: v.email, address: v.address, zip: q.zip,

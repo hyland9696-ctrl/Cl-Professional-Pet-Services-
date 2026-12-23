@@ -345,7 +345,7 @@
           <option value="">Dogs?</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6+</option>
         </select>
         <select id="m-service" style="padding:9px;border:1px solid #ddd;border-radius:8px;font-size:13px;background:#fff;">
-          <option value="">Service?</option><option>twice a week</option><option>weekly</option><option>every other week</option><option>one-time</option><option>monthly</option><option>commercial</option>
+          <option value="">Service?</option><option>twice a week</option><option>weekly</option><option>every other week</option><option>one-time</option><option>monthly</option><option>commercial</option><option>litter box</option>
         </select>
         <select id="m-src" style="padding:9px;border:1px solid #ddd;border-radius:8px;font-size:13px;background:#fff;grid-column:1 / -1;">
           <option value="">How did they find us? (source)</option>
@@ -629,7 +629,7 @@
 <div class="toast" id="toast"></div>
 <div id="newBuild" style="display:none;position:fixed;left:0;right:0;top:0;z-index:90;background:#B3261E;color:#fff;padding:10px 14px;font-size:14px;font-weight:700;text-align:center;box-shadow:0 2px 10px rgba(0,0,0,.3);">The tracker has been updated. <button onclick="location.reload()" style="margin-left:8px;background:#fff;color:#B3261E;border:none;border-radius:20px;padding:7px 14px;font-size:13.5px;font-weight:800;font-family:inherit;cursor:pointer;">Tap to load the new version</button></div>
 
-<script src="/pricing.js?v=2546a7d2"></script>
+<script src="/pricing.js?v=c786a2b3"></script>
 <script src="/contact-check.js?v=b4a5b7a1"></script>
 <script>
 var CRM_ENDPOINT = "https://script.google.com/macros/s/AKfycbzyQ1guq2GPodjaO0fM-qeO5tez3irnCqYPZpUKnc5Ine3x4DhVhZz5WNcDmZgJzdEsKg/exec";
@@ -714,6 +714,45 @@ function readyText(l){
   var first = String(l.name || '').trim().split(/\s+/)[0] || 'there', sd = fuParse(l.crmnotes).sd;
   return 'Hi ' + first + ", it's Jesse with CL Professional Pet Services. " + (sd ? 'Your first visit is ' + niceDate(sd) + '. ' : 'We are getting your first visit set up. ') +
     'We can\u2019t start service until a card is on file and the Terms of Service are accepted. Please open the email from Sweep&Go and do both in your account. If it is not done before we arrive that morning, we will have to move your visit to another day. Can\'t find the email? Reply here and I will send it again.';
+}
+/* ---- Litter box exchange (23 Dec 2026) ----
+   [LB:boxes@weekly|biweekly] on the card, @b on the end for name-brand
+   litter. The site writes it when somebody asks; the office sets or
+   changes it here. Prices come from pricing.js, the same as the site. */
+var litterEdit = '';
+function litterOf(l){
+  var m = String(fuParse(l.crmnotes).lb || '').match(/^(\d+)@(weekly|biweekly)(@b)?$/); if (!m) return null;
+  var o = { pans: parseInt(m[1], 10), freq: m[2], brand: !!m[3] };
+  try { var r = clppsLitter(o); if (r && !r.manual){ o.perVisit = r.perVisit; o.monthly = r.monthly; } } catch (e) {}
+  return o;
+}
+function litterLabel(o){ return o.pans + ' litter box' + (o.pans === 1 ? '' : 'es') + ', ' + (o.freq === 'biweekly' ? 'every other week' : 'weekly') + (o.brand ? ', name-brand litter' : ''); }
+function litterToggle(id){ litterEdit = litterEdit === id ? '' : id; var l = leadById(id), el = document.getElementById('card-' + id); try { if (l && el) el.outerHTML = cardHtml(l); else render(); } catch (e) { render(); } }
+function litterSave(id){
+  var l = leadById(id); if (!l) return;
+  var g = function(k){ return document.getElementById('lb-' + k + '-' + id); }, pans = parseInt(g('p').value, 10) || 0;
+  var m = fuParse(l.crmnotes); m.lb = pans > 0 ? pans + '@' + g('f').value + (g('b').checked ? '@b' : '') : ''; stampBy(m);
+  l.crmnotes = fuCompose(m); l.updated = new Date().toISOString(); saveLocal(); litterEdit = '';
+  try { var el = document.getElementById('card-' + id); if (el) el.outerHTML = cardHtml(l); else render(); } catch (e) { render(); }
+  post({ action: 'update', key: KEY, id: id, notes: l.crmnotes }, pans > 0 ? 'Litter box exchange saved' : 'Litter box exchange removed');
+}
+function litterRow(l){
+  var st = l.status || 'new'; if (st === 'lost' || st === 'cancelled' || !isLead(l)) return '';
+  var o = litterOf(l), id = jq(l.id), open = litterEdit === l.id;
+  if (!o && !open) return st === 'closed' ? '<div style="margin-top:6px;"><button class="lb-add" onclick="litterToggle(\'' + id + '\')" style="background:none;border:none;color:#707070;font-size:12px;text-decoration:underline;padding:4px 0;cursor:pointer;">&#128049; Add a litter box exchange</button></div>' : '';
+  var h = '<div class="lb-row" style="background:#FFF7E0;color:#6b4e00;border-radius:9px;padding:8px 11px;margin-top:8px;font-size:12.5px;font-weight:700;">';
+  if (o) h += '&#128049; Litter box exchange: ' + esc(litterLabel(o)) + (o.monthly ? ' <span style="font-weight:600;">&middot; $' + o.perVisit + ' a visit, about $' + o.monthly + '/mo</span>' : ' <span style="font-weight:600;">&middot; custom price</span>') +
+    ' <button onclick="litterToggle(\'' + id + '\')" style="background:none;border:none;color:#6b4e00;font-size:12px;text-decoration:underline;cursor:pointer;">' + (open ? 'close' : 'change') + '</button>';
+  else h += '&#128049; Add a litter box exchange';
+  if (open){
+    var opt = function(v, t, cur){ return '<option value="' + v + '"' + (String(cur) === String(v) ? ' selected' : '') + '>' + t + '</option>'; }, cp = o ? o.pans : 1;
+    h += '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px;font-weight:600;"><select id="lb-p-' + esc(l.id) + '" style="min-height:36px;">' + opt(0, 'None (remove)', cp) + [1, 2, 3, 4, 5, 6].map(function(n){ return opt(n, n + (n === 1 ? ' box' : ' boxes'), cp); }).join('') + '</select>' +
+      '<select id="lb-f-' + esc(l.id) + '" style="min-height:36px;">' + opt('weekly', 'Weekly', o ? o.freq : 'weekly') + opt('biweekly', 'Every other week', o ? o.freq : 'weekly') + '</select>' +
+      '<label style="display:inline-flex;align-items:center;gap:5px;min-height:36px;"><input type="checkbox" id="lb-b-' + esc(l.id) + '"' + (o && o.brand ? ' checked' : '') + '> name-brand litter</label>' +
+      '<button class="cbtn" onclick="litterSave(\'' + id + '\')">Save</button></div>' +
+      '<div style="font-weight:400;font-size:11.5px;margin-top:4px;">This marks the card and the route. The price on the card and the bill in Sweep&amp;Go are changed there, as usual.</div>';
+  }
+  return h + '</div>';
 }
 function readyRow(l){
   if (!firstVisitPending(l)) return '';
@@ -948,7 +987,7 @@ function numbersOpen(){
    that was already live looked as if it had not worked. BUILD is stamped
    into this file and into version.json by tools/stamp-assets.py; when the
    two differ, a bar across the top offers the reload. */
-var BUILD = '8c0a0374';
+var BUILD = 'c84556fe';
 function checkBuild(){
   try {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; })
@@ -2193,13 +2232,13 @@ function fuParseRaw(crmnotes){
   // cx/cxr = cancelled on (date) and why. dr = why they said no, as a tag.
   // rb/rw = who referred them, and the date their referrer got the reward.
   var m = { date: '', att: 0, attDate: '', t1: '', cd: '', sd: '', qs: '', ic: '', src: '', sid: '', rv: '', qa: '', wb: '', mr: '',
-            cx: '', cxr: '', dr: '', rb: '', rw: '', rf: '', day: '', sv: '', em: '', noem: '', ll: '', sgid: '', pz: '', et: '', hh: '', sgc: '', qp: '', fe: '', we: '', pm: '', os: '', ss: '', aka: '', cm: '', pr: '', cf: '', wk: '', lr: '', rt: '', an: '', ng: '', ou: '', pl: '', ri: '', np: '', qc: '', sc: '', pp: '', be: '', cc: '', ta: '', cr: '', text: '' };
+            lb: '', cx: '', cxr: '', dr: '', rb: '', rw: '', rf: '', day: '', sv: '', em: '', noem: '', ll: '', sgid: '', pz: '', et: '', hh: '', sgc: '', qp: '', fe: '', we: '', pm: '', os: '', ss: '', aka: '', cm: '', pr: '', cf: '', wk: '', lr: '', rt: '', an: '', ng: '', ou: '', pl: '', ri: '', np: '', qc: '', sc: '', pp: '', be: '', cc: '', ta: '', cr: '', text: '' };
   // rf = the referral code the site saw (/?ref=code): a customer's own link.
   // day = the weekday this customer is serviced (mon..sun). sv = the save
   // offer made before the account closed: a date, or skip.
   // em = promotions emailed, tag@date, comma-separated. noem = asked not to be emailed.
   // ll = lat,lng from Sweep&Go's dispatch board; sgid = their client id. Both written by the nightly sync.
-  var re = /^\[(FU|ATT|TX|T1|CD|SD|QS|IC|SRC|SID|RV|QA|WB|WC|MR|CXR|CX|DR|RB|RW|TM|CAMP|AD|OW|BY|RF|DAY|SV|EM|NOEM|LL|SGID|PZ|ET|HH|SGC|QP|FE|WE|PM|OS|SS|AKA|CM|PR|CF|WK|LR|RT|AN|NG|OU|PL|RI|SC|PP|BE|NP|QC|CC|TA|CR):([^\]]*)\]\s*/;
+  var re = /^\[(FU|ATT|TX|T1|CD|SD|QS|IC|SRC|SID|RV|QA|WB|WC|MR|CXR|CX|DR|RB|RW|TM|CAMP|AD|OW|BY|RF|DAY|SV|EM|NOEM|LL|SGID|PZ|ET|HH|SGC|QP|FE|WE|PM|OS|SS|AKA|CM|PR|CF|WK|LR|RT|AN|NG|OU|PL|RI|SC|PP|BE|NP|QC|CC|TA|CR|LB):([^\]]*)\]\s*/;
   var hit;
   while ((hit = s.match(re))){
     if (hit[1] === 'FU') m.date = hit[2];
@@ -2257,6 +2296,7 @@ function fuParseRaw(crmnotes){
     else if (hit[1] === 'NP') m.np = hit[2];
     else if (hit[1] === 'CC') m.cc = hit[2];                                 // card on file in Sweep&Go, date ticked
     else if (hit[1] === 'TA') m.ta = hit[2];
+    else if (hit[1] === 'LB') m.lb = hit[2];                                 // litter box exchange: boxes@weekly|biweekly, @b for name-brand litter
     else if (hit[1] === 'CR') m.cr = hit[2];                                 // customer review: drop~date or raise~date                                 // Terms accepted in Sweep&Go, date ticked                                 // neighbor promo texted, date
     else if (hit[1] === 'RI') m.ri = hit[2];                                 // referral link emailed, date
     else if (hit[1] === 'SC') m.sc = hit[2];
@@ -2310,7 +2350,7 @@ function fuCompose(m){
          (m.fe ? m.fe.split(',').map(function(x){ return '[FE:' + x + '] '; }).join('') : '') +
          (m.we ? m.we.split(',').map(function(x){ return '[WE:' + x + '] '; }).join('') : '') +
          (m.pm ? '[PM:' + m.pm + '] ' : '') +
-         (m.os ? '[OS:' + m.os + '] ' : '') + (m.ss ? '[SS:' + m.ss + '] ' : '') + (m.aka ? '[AKA:' + m.aka + '] ' : '') + (m.cm ? '[CM:' + m.cm + '] ' : '') + (m.pr ? '[PR:' + m.pr + '] ' : '') + (m.cf ? '[CF:' + m.cf + '] ' : '') + (m.wk ? '[WK:' + m.wk + '] ' : '') + (m.lr ? '[LR:' + m.lr + '] ' : '') + (m.rt ? '[RT:' + m.rt + '] ' : '') + (m.an ? '[AN:' + m.an + '] ' : '') + (m.ng ? '[NG:' + m.ng + '] ' : '') + (m.ou ? '[OU:' + m.ou + '] ' : '') + (m.pl ? '[PL:' + m.pl + '] ' : '') + (m.ri ? '[RI:' + m.ri + '] ' : '') + (m.np ? '[NP:' + m.np + '] ' : '') + (m.qc ? '[QC:' + m.qc + '] ' : '') + (m.cc ? '[CC:' + m.cc + '] ' : '') + (m.ta ? '[TA:' + m.ta + '] ' : '') + (m.cr ? '[CR:' + m.cr + '] ' : '') + (m.sc ? '[SC:' + m.sc + '] ' : '') + (m.pp ? '[PP:' + m.pp + '] ' : '') + (m.be ? '[BE:' + m.be + '] ' : '') + (m.text || '');
+         (m.os ? '[OS:' + m.os + '] ' : '') + (m.ss ? '[SS:' + m.ss + '] ' : '') + (m.aka ? '[AKA:' + m.aka + '] ' : '') + (m.lb ? '[LB:' + m.lb + '] ' : '') + (m.cm ? '[CM:' + m.cm + '] ' : '') + (m.pr ? '[PR:' + m.pr + '] ' : '') + (m.cf ? '[CF:' + m.cf + '] ' : '') + (m.wk ? '[WK:' + m.wk + '] ' : '') + (m.lr ? '[LR:' + m.lr + '] ' : '') + (m.rt ? '[RT:' + m.rt + '] ' : '') + (m.an ? '[AN:' + m.an + '] ' : '') + (m.ng ? '[NG:' + m.ng + '] ' : '') + (m.ou ? '[OU:' + m.ou + '] ' : '') + (m.pl ? '[PL:' + m.pl + '] ' : '') + (m.ri ? '[RI:' + m.ri + '] ' : '') + (m.np ? '[NP:' + m.np + '] ' : '') + (m.qc ? '[QC:' + m.qc + '] ' : '') + (m.cc ? '[CC:' + m.cc + '] ' : '') + (m.ta ? '[TA:' + m.ta + '] ' : '') + (m.cr ? '[CR:' + m.cr + '] ' : '') + (m.sc ? '[SC:' + m.sc + '] ' : '') + (m.pp ? '[PP:' + m.pp + '] ' : '') + (m.be ? '[BE:' + m.be + '] ' : '') + (m.text || '');
 }
 function removeLead(id){
   var l = leads.filter(function(x){ return x.id === id; })[0];
@@ -5348,6 +5388,8 @@ function tableGap(l){
   var paid = pp.amt;
   var deoM = String(l.price || '').match(/includes \$(\d+(?:\.\d+)?) deodorize/i);
   if (deoM) paid -= parseFloat(deoM[1]);   // compare plan to plan; the add-on is priced separately
+  var lbx = litterOf(l);
+  if (lbx){ if (/litter box/i.test(String(l.price || '')) && lbx.monthly) paid -= lbx.monthly; else return null; }   // litter boxes inside a price that does not say so: nothing to compare
   var q = clppsQuote({ zip: zip, dogs: dogs, freq: freq, deo: 'none' });
   if (!q || q.manual) return null;
   return { paid: Math.round(paid), table: q.service, gap: q.service - Math.round(paid), tier: q.tier };
@@ -5846,7 +5888,7 @@ function renderDayPlan(rp){
     '</div>' +
     P.stops.map(function(x, i){ return '<div style="display:flex;gap:8px;align-items:baseline;font-size:12.5px;padding:3px 0;border-top:1px solid #e6ece8;">' +
       '<span style="min-width:48px;color:#707070;font-size:11.5px;">' + clockText(x.arrive) + '</span>' +
-      '<span style="flex:1;">' + (i + 1) + '. ' + (x.approx ? '~' : '') + '<a href="#card-' + esc(x.l.id) + '" onclick="jumpToLead(\'' + esc(x.l.id) + '\');return false;" style="color:#0F6E56;font-weight:700;text-decoration:none;">' + esc(x.l.name || '(no name)') + '</a> <span style="color:#707070;">' + esc(String(x.l.address || '').split(',')[0] || townOf(zipOf(x.l), x.l)) + ' &middot; ' + esc(dogsLabel(x.l.dogs)) + (hasDeo(x.l) ? ' &middot; deo' : '') + (visitsPerWeek(x.l) < 1 ? ' &middot; ' + esc(planLabel(x.l.service)) : '') + '</span></span>' +
+      '<span style="flex:1;">' + (i + 1) + '. ' + (x.approx ? '~' : '') + '<a href="#card-' + esc(x.l.id) + '" onclick="jumpToLead(\'' + esc(x.l.id) + '\');return false;" style="color:#0F6E56;font-weight:700;text-decoration:none;">' + esc(x.l.name || '(no name)') + '</a> <span style="color:#707070;">' + esc(String(x.l.address || '').split(',')[0] || townOf(zipOf(x.l), x.l)) + ' &middot; ' + esc(dogsLabel(x.l.dogs)) + (hasDeo(x.l) ? ' &middot; deo' : '') + (litterOf(x.l) ? ' &middot; &#128049;' + litterOf(x.l).pans + (litterOf(x.l).freq === 'biweekly' ? ' eow' : '') : '') + (visitsPerWeek(x.l) < 1 ? ' &middot; ' + esc(planLabel(x.l.service)) : '') + '</span></span>' +
       '<span style="white-space:nowrap;color:#707070;font-size:11.5px;">' + (x.leg >= 0.1 ? '+' + (x.leg < 10 ? x.leg.toFixed(1) : Math.round(x.leg)) + ' mi &middot; ' : '') + x.mins + ' min &middot; $' + Math.round(x.value) + '</span></div>'; }).join('') +
     '<div style="font-size:11.5px;color:#707070;padding:4px 0;border-top:1px solid #e6ece8;">then ~' + Math.round(P.miles - P.stops.reduce(function(a2, x){ return a2 + x.leg; }, 0)) + ' mi back, home by ' + clockText(P.end) + (P.approx ? '. ~ means the home is placed at its ZIP centre; pin the homes for real legs.' : '') + '</div>' +
     sgRouteLine(k) +
@@ -6642,6 +6684,7 @@ function renderTech(){
         '<div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline;"><strong>' + (i + 1) + '. ' + esc(l.name || '') + '</strong>' + (s.arrive ? '<span style="color:#707070;font-size:12px;">about ' + (function(m){ var h = Math.floor(m / 60), mm = Math.round(m % 60); if (mm === 60){ h++; mm = 0; } return ((h + 11) % 12 + 1) + ':' + ('0' + mm).slice(-2) + (h >= 12 ? 'pm' : 'am'); })(s.arrive) + '</span>' : '') + '</div>' +
         (addr ? '<a href="https://maps.google.com/?q=' + encodeURIComponent(q) + '" target="_blank" rel="noopener" style="color:#0F6E56;font-weight:600;text-decoration:none;">&#128205; ' + esc(addr) + '</a>' : '') +
         '<div style="color:#555;font-size:12.5px;">' + esc(dogsLabel(l.dogs)) + (deo ? ' &middot; <strong>deodorize</strong>' : '') + (fu.cm ? ' &middot; commercial' : '') + '</div>' +
+        (litterOf(l) ? '<div class="tech-lb" style="background:#FFF7E0;color:#6b4e00;border-radius:8px;padding:6px 9px;margin-top:4px;font-size:12.5px;font-weight:700;">&#128049; Swap ' + litterOf(l).pans + ' litter box' + (litterOf(l).pans === 1 ? '' : 'es') + (litterOf(l).freq === 'biweekly' ? ' (every other week)' : '') + (litterOf(l).brand ? ' &middot; name-brand litter' : '') + '. Photo when done.</div>' : '') +
         (note ? '<div style="background:#FFF8E6;border-radius:8px;padding:6px 9px;margin-top:4px;font-size:12.5px;">&#128221; ' + esc(note) + '</div>' : '') + '</div>';
     }).join('') : '<div style="font-size:13px;color:#707070;">No stops on this day.</div>') + '</div>';
   h += supplyHtml();
@@ -6659,7 +6702,10 @@ function renderTech(){
 var SUPPLIES = [
   { k: 'bags',   name: 'Trash bags', unit: 'box',    units: 'boxes',   low: 1, step: 0.5 },
   { k: 'gloves', name: 'Gloves',     unit: 'box',    units: 'boxes',   low: 2, step: 0.5 },
-  { k: 'spray',  name: 'Spray',      unit: 'bottle', units: 'bottles', low: 1, step: 1 }
+  { k: 'spray',  name: 'Spray',      unit: 'bottle', units: 'bottles', low: 1, step: 1 },
+  /* litter box exchange (23 Dec 2026): about 12 lb of litter and one liner a box */
+  { k: 'litter', name: 'Cat litter', unit: 'bag',    units: 'bags',    low: 4, step: 1 },
+  { k: 'liners', name: 'Box liners', unit: 'box',    units: 'boxes',   low: 1, step: 0.5 }
 ];
 function supplyState(){ try { return JSON.parse((config.inventory || {}).value || '{}') || {}; } catch (e) { return {}; } }
 function supplyQty(n, s){ var w = Math.floor(n), half = n - w >= 0.5; return (w || !half ? w : '') + (half ? '&frac12;' : '') + ' ' + (n === 1 ? s.unit : s.units); }
@@ -6681,7 +6727,7 @@ function supplyHtml(){
 var supplyOpen = false;
 function supplyBar(){
   var st = supplyState(), low = supplyLow();
-  var bits = SUPPLIES.map(function(s){ var x = st[s.k]; return '<span style="white-space:nowrap;' + (x && x.n <= s.low ? 'color:#C62828;font-weight:800;' : '') + '">' + s.name.replace('Trash bags', 'Bags') + ' ' + (x ? supplyQty(x.n, s).replace(/ (boxes|box|bottles|bottle)$/, '') : '?') + '</span>'; }).join(' &middot; ');
+  var bits = SUPPLIES.map(function(s){ var x = st[s.k]; return '<span style="white-space:nowrap;' + (x && x.n <= s.low ? 'color:#C62828;font-weight:800;' : '') + '">' + s.name.replace('Trash bags', 'Bags').replace('Cat litter', 'Litter').replace('Box liners', 'Liners') + ' ' + (x ? supplyQty(x.n, s).replace(/ (boxes|box|bottles|bottle|bags|bag)$/, '') : '?') + '</span>'; }).join(' &middot; ');
   return '<button id="supplyBar" onclick="supplyOpen = !supplyOpen; renderSupplies();" aria-expanded="' + supplyOpen + '" style="display:flex;width:100%;align-items:center;gap:8px;text-align:left;background:#fff;border:' + (low.length ? '2px solid #C62828' : '1px solid #E4EBE7') + ';border-radius:12px;padding:8px 12px;margin-bottom:10px;font-size:13px;font-family:inherit;cursor:pointer;color:#1a1a1a;min-height:40px;">' +
     '<span style="flex:1;min-width:0;">&#129520; ' + (low.length ? '<strong style="color:#C62828;">Buy ' + low.map(function(s){ return s.name.toLowerCase(); }).join(' and ') + '</strong> &middot; ' : '') + bits + '</span><span style="color:#707070;font-size:12px;">' + (supplyOpen ? 'Close' : 'Count') + '</span></button>';
 }
@@ -9795,7 +9841,7 @@ function cardHtml(l){
            letting somebody find out by dialling. */
         contactDoubtLine(l) +
         dupLine(l) +
-        '&#128021; ' + esc(l.dogs ? dogsLabel(l.dogs) : '? dogs') + ' &middot; ' + esc(planLabel(l.service)) +
+        (planLabel(l.service) === 'litter box' ? '&#128049; litter boxes only, no yard service' : '&#128021; ' + esc(l.dogs ? dogsLabel(l.dogs) : '? dogs') + ' &middot; ' + esc(planLabel(l.service))) +
         (l.deodorize && l.deodorize !== 'no' ? (wantsDeoLater(l) ? ' &middot; <span style="color:#b45309;font-weight:700;">deodorize when the season reopens</span>' : ' &middot; deodorize') : '') +
         dayChip +
         (l.hero && l.hero !== 'no'
@@ -9813,7 +9859,7 @@ function cardHtml(l){
         '<br><span class="price">' + esc(String(l.price || '').indexOf('$') >= 0 ? l.price : (priceLabel(l) || l.price || '')) + '</span>' +
         (l.honored ? ' &middot; honored until ' + esc(honoredText(l.honored)) : '') +
         (l.notes ? '<br>&#128172; Customer note: ' + esc(l.notes) : '') +
-      '</div>' + srcChip + refChip + bestRow + icChip + azBadge + feLine + weLine + pmRow + dmRow + cmRow + rjRow + prRow + autoRows + sdBadge + readyRow(l) + attLine + fuBadge + ageBadge + owedRow + expRow + wcRow + rvRow + whyRow + cxRow + saveRow +
+      '</div>' + srcChip + refChip + bestRow + icChip + azBadge + feLine + weLine + pmRow + dmRow + cmRow + rjRow + prRow + autoRows + sdBadge + readyRow(l) + litterRow(l) + attLine + fuBadge + ageBadge + owedRow + expRow + wcRow + rvRow + whyRow + cxRow + saveRow +
       '<div class="stbtns">' + STATUSES.filter(function(s){
         // "Cancelled" is a thing that happens to a customer, not a lead
         return s.k !== 'cancelled' || st === 'closed' || st === 'cancelled';

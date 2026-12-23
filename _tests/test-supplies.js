@@ -23,7 +23,7 @@ const { ok, done } = reporter();
     return r.fulfill({ contentType: 'application/json', body: JSON.stringify(body.action === 'inventory' ? answer(body) : { ok: true, leads: rows }) }); });
   await p.goto(ORIGIN + '/hq-8k3v51/'); await p.waitForTimeout(1300);
   const bar = (await p.textContent('#supplyBar')).replace(/\s+/g, ' ');
-  ok('on the main screen the supplies are one slim line: what is on hand, and Count to open it', /Bags 1½ · Gloves 3½ · Spray \?\s*Count/.test(bar) && !(await p.$('#supplyCard')) && (await p.$eval('#supplyBar', e => e.getBoundingClientRect().height)) < 60, bar);
+  ok('on the main screen the supplies are one slim line: what is on hand, and Count to open it', /Bags 1½ · Gloves 3½ · Spray \? · Litter \? · Liners \?\s*Count/.test(bar) && !(await p.$('#supplyCard')) && (await p.$eval('#supplyBar', e => e.getBoundingClientRect().height)) < 60, bar);
   await p.click('#supplyBar'); await p.waitForTimeout(150);
   const card = async () => (await p.textContent('#supplyCard')).replace(/\s+/g, ' ');
 
@@ -43,7 +43,7 @@ const { ok, done } = reporter();
   ok('if the script has not been updated yet it says the count is saved on this phone only', /Saved on this phone only/.test(await p.textContent('#toast')));
   ok('the card fits the phone', await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   await p.evaluate(() => { applyRole({ name: 'Mike', role: 'tech' }); }); await p.waitForTimeout(300);
-  ok('the tech on the truck gets the same card on their own screen, with the buttons', await p.evaluate(() => /Supplies on the truck/.test(document.getElementById('techview').textContent) && document.querySelectorAll('#techview .supply-row button').length === 6 && document.getElementById('supplies').innerHTML === ''));
+  ok('the tech on the truck gets the same card on their own screen, with the buttons', await p.evaluate(() => /Supplies on the truck/.test(document.getElementById('techview').textContent) && document.querySelectorAll('#techview .supply-row button').length === 10 && document.getElementById('supplies').innerHTML === ''));
   await p.evaluate(() => { applyRole({ name: 'Owner', role: 'owner' }); }); await p.waitForTimeout(200);
 
   /* ---- lifetime close rate ---- */

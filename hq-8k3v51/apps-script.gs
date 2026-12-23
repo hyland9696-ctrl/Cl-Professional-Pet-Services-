@@ -85,7 +85,7 @@ var MAX_POST_BYTES = 20000, MAX_LEADS_PER_MINUTE = 200;
 function clip_(v, n) { v = v == null ? '' : String(v); return v.length > n ? v.slice(0, n) : v; }
 /* The markers a public page may write: where they came from, their answer,
    the waived fee a deal carries, why a price was not shown, a referral. */
-var PUBLIC_MARKERS = { SID:1, SRC:1, QA:1, IC:1, MR:1, RF:1, CAMP:1, AD:1, HH:1, TM:1 };
+var PUBLIC_MARKERS = { SID:1, SRC:1, QA:1, IC:1, MR:1, RF:1, CAMP:1, AD:1, HH:1, TM:1, LB:1 };   // LB: a litter box exchange asked for on the site
 function publicNotes_(notes) {
   var s = String(notes == null ? '' : notes), out = '', hit, re = /^\[([A-Z0-9]{1,6}):([^\]]*)\]\s*/;
   while ((hit = s.match(re))) { if (PUBLIC_MARKERS[hit[1]]) out += '[' + hit[1] + ':' + hit[2].slice(0, 80) + '] '; s = s.slice(hit[0].length); }
@@ -95,7 +95,7 @@ function publicNotes_(notes) {
 /* A price as the site writes it ("$85/mo, weekly service, 1 dog") has no
    need of a link, an address or a second line. */
 function plainPrice_(p) {
-  return String(p == null ? '' : p).replace(/[\r\n]+/g, ' ').replace(/https?:\/\/\S*/gi, '').replace(/\bwww\.\S*/gi, '').replace(/\S+\.(com|net|org|io|co|ru|cn|info|biz|xyz|top|link|app|site|shop)\b\S*/gi, '').replace(/[<>@]/g, '').slice(0, 160);
+  return String(p == null ? '' : p).replace(/[\r\n]+/g, ' ').replace(/https?:\/\/\S*/gi, '').replace(/\bwww\.\S*/gi, '').replace(/\S+\.(com|net|org|io|co|ru|cn|info|biz|xyz|top|link|app|site|shop)\b\S*/gi, '').replace(/[<>@]/g, '').slice(0, 260);   // long enough for a yard price with a litter box exchange in it
 }
 /* Automatic sign-up in Sweep&Go runs on a stranger's click, so it is capped:
    more than a handful in a day is not a good day, it is somebody's script. */
@@ -3031,7 +3031,9 @@ function activity_(body) {
 var SUPPLIES = [
   { k: 'bags',   name: 'Trash bags', unit: 'box',    units: 'boxes',   low: 1 },
   { k: 'gloves', name: 'Gloves',     unit: 'box',    units: 'boxes',   low: 2 },
-  { k: 'spray',  name: 'Spray',      unit: 'bottle', units: 'bottles', low: 1 }
+  { k: 'spray',  name: 'Spray',      unit: 'bottle', units: 'bottles', low: 1 },
+  { k: 'litter', name: 'Cat litter', unit: 'bag',    units: 'bags',    low: 4 },
+  { k: 'liners', name: 'Box liners', unit: 'box',    units: 'boxes',   low: 1 }
 ];
 function supplyState_() { try { var o = JSON.parse(cfg_('inventory') || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
 function supplyQty_(n, s) { return (n % 1 ? (Math.floor(n) ? Math.floor(n) + ' and a half' : 'half a') : String(n)) + ' ' + (n === 1 || n === 0.5 ? s.unit : s.units); }
@@ -3066,7 +3068,7 @@ function checkin_(body, me) {
 }
 /* A tech's copy of the list: customers on the route and the yard details, nothing else. */
 var TECH_FIELDS = ['id', 'type', 'name', 'phone', 'address', 'zip', 'dogs', 'service', 'deodorize', 'status', 'created', 'updated'];
-var TECH_MARKERS = /^\[(DAY|LL|PZ|ET|CM|SGID|CD):[^\]]*\]\s*/;
+var TECH_MARKERS = /^\[(DAY|LL|PZ|ET|CM|SGID|CD|LB):[^\]]*\]\s*/;   // LB: litter boxes to swap at the stop
 var TECH_CONFIG = { route_base:1, deo_season:1, inventory:1 };
 function techRow_(o) {
   var t = String(o.type || '');

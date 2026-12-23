@@ -175,7 +175,7 @@ AREAS_START, AREAS_END = '<!-- areas:start -->', '<!-- areas:end -->'
 SCHEMA_START, SCHEMA_END = '<!-- schema:start -->', '<!-- schema:end -->'
 
 # Pages that are not cities but belong in the sitemap and the footer.
-EXTRA_PAGES = [('service-areas', 'Service areas'), ('commercial', 'Commercial & HOA')]
+EXTRA_PAGES = [('service-areas', 'Service areas'), ('commercial', 'Commercial & HOA'), ('litter-box-exchange', 'Litter box exchange')]
 
 
 def engine_prices():
@@ -446,7 +446,7 @@ def footer_list():
     return ('Serving: ' + ' &middot; '.join(
         '<a href="/%s/">%s</a>' % (slug, name + (' IL' if state == 'IL' else ''))
         for slug, name, state, *_ in CITIES) +
-        ' &middot; <a href="/service-areas/"><strong>All areas &amp; ZIP codes</strong></a> &middot; <a href="/commercial/">Commercial &amp; HOA</a>')
+        ' &middot; <a href="/service-areas/"><strong>All areas &amp; ZIP codes</strong></a> &middot; <a href="/commercial/">Commercial &amp; HOA</a> &middot; <a href="/litter-box-exchange/">Litter box exchange</a>')
 
 
 def shell(title, description, canonical_slug, body, extra_head=''):

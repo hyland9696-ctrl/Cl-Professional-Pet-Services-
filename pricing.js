@@ -44,6 +44,20 @@ var CLPPS_PRICING = {
   waiveInitialClean: false,
   waiveInitialFrom: '2026-09-09',
   deodorize: 15,        // per treatment
+  /* LITTER BOX EXCHANGE (added 23 Dec 2026, from Corey's "Cat Pan Cleaning:
+     Process and Preliminary Pricing"). We own the pans, supply liners and
+     house litter, and swap clean pans for used ones on the porch. Priced
+     per visit: the first pan, plus each extra pan. Its own schedule, weekly
+     or every other week, whatever the yard plan is; it can also be bought
+     with no yard service at all. A month is 4.33 weekly visits or 2.17
+     every-other-week visits, rounded to the dollar. No setup fee. */
+  litter: {
+    weekly:   { first: 20, extra: 10, visits: 4.33 },
+    biweekly: { first: 25, extra: 10, visits: 2.17 },
+    brand: 5,        // name-brand litter instead of the house litter, per visit
+    missed: 10,      // pans not put out when the route arrives
+    maxPans: 6       // more than this is a custom quote
+  },
   /* Deodorize & sanitize is a warm-weather service: once it drops below
      about 50F people shut off their outdoor taps and it stops. That is a
      weather call, not a date, so the switch lives in the lead tracker
@@ -62,6 +76,7 @@ var CLPPS_PRICING = {
     { date: '2026-10-13', what: 'Franklin County towns moved to Value' },
     { date: '2026-10-21', what: 'Illinois priced off the table; 128 ZIPs placed in tiers' },
     { date: '2026-10-21', what: 'Lincoln County moved onto the income data (Troy to Standard)' },
+    { date: '2026-12-23', what: 'Litter box exchange added: $20 a visit weekly, $25 every other week, $10 each extra pan' },
     { date: '2026-11-09', what: 'Every other week back under weekly: base × tier × 0.82 (the 2-8 Sep prices), from weekly + $10' }
   ],
   zips: {
@@ -332,8 +347,24 @@ function clppsDeoSeason(){
   return CLPPS_PRICING.deoSeasonDefault === 'on' ? 'on' : 'off';
 }
 
+/* Litter box exchange. opts: { pans, freq: 'weekly'|'biweekly', brand: bool }.
+   Returns null when there are no pans, { manual:true } past maxPans, else
+   the per-visit and monthly price and a sentence for the quote. */
+function clppsLitter(opts){
+  var L = CLPPS_PRICING.litter, pans = parseInt(opts && opts.pans, 10) || 0;
+  if (!L || pans < 1) return null;
+  var freq = opts.freq === 'biweekly' ? 'biweekly' : 'weekly', t = L[freq], brand = !!opts.brand;
+  if (pans > L.maxPans) return { manual: true, pans: pans, freq: freq, brand: brand };
+  var perVisit = t.first + (pans - 1) * t.extra + (brand ? L.brand : 0);
+  var monthly = Math.round(perVisit * t.visits);
+  return { manual: false, pans: pans, freq: freq, brand: brand, perVisit: perVisit, monthly: monthly, visits: t.visits,
+           text: 'litter box exchange, ' + pans + (pans === 1 ? ' box' : ' boxes') + ' ' + (freq === 'biweekly' ? 'every other week' : 'weekly') +
+                 (brand ? ', name-brand litter' : '') + ': $' + perVisit + ' a visit, about $' + monthly + '/mo' };
+}
+
 /* opts: { zip, dogs (1-4, or 5 = custom), freq: 'twiceweekly'|'weekly'|'biweekly'|'onetime',
-           deo: 'none'|'every'|'eo', waiveInitial: bool, minutes: one-time job length }
+           deo: 'none'|'every'|'eo', waiveInitial: bool, minutes: one-time job length,
+           pans, panFreq, panBrand: a litter box exchange on top (see clppsLitter) }
    Returns the full breakdown, or { manual:true, reason } for custom quotes. */
 function clppsQuote(opts){
   var P = CLPPS_PRICING;
@@ -342,6 +373,7 @@ function clppsQuote(opts){
   var deo  = opts.deo || 'none';
   var tier = clppsZipTier(opts.zip);
   var mult = P.tiers[tier];
+  var lit = clppsLitter({ pans: opts.pans, freq: opts.panFreq, brand: opts.panBrand });
 
   // Illinois before anything else: no automatic price, whatever they picked.
   var zp = String(opts.zip || '').trim().substring(0, 3);
@@ -355,12 +387,13 @@ function clppsQuote(opts){
     return { manual:false, freq:freq, tier:tier, mult:1, dogs:dogs,
              base:P.onetime, service:job.price, minutes:job.minutes, blocks:job.blocks,
              deoAmt:deoOnce, deoMo:deoOnce, treatments: deoOnce ? 1 : 0,
-             total:ot, per:'', first:ot, initial:0,
+             total:ot, per:'', first:ot, initial:0, litter: lit, litterMo: 0,
              agree:'$' + ot + ' one-time cleanup' +
                (job.blocks ? ' (' + job.minutes + " minutes: $" + P.onetime + ' for the first ' + P.onetimeMinutes +
                              ' plus ' + job.blocks + ' \u00d7 $' + P.onetimeBlockPrice + ')'
                            : ' (up to ' + P.onetimeMinutes + ' minutes on site)') +
-               (deoOnce ? ' (includes $15 deodorize & sanitize)' : '') };
+               (deoOnce ? ' (includes $15 deodorize & sanitize)' : '') +
+               (lit && !lit.manual ? ', plus ' + lit.text : '') };
   }
   if (dogs > P.maxDogs){
     return { manual:true, reason:'5+ dogs', tier:tier, mult:mult, dogs:dogs, freq:freq };
@@ -389,14 +422,17 @@ function clppsQuote(opts){
   if (P.minRecurring && freq !== 'biweekly' && service < P.minRecurring) service = P.minRecurring;
   var treatments = deo === 'every' ? visits : (deo === 'eo' ? Math.round(visits / 2) : 0);
   var deoMo = treatments * P.deodorize;
-  var total = service + deoMo;
+  var litterMo = lit && !lit.manual ? lit.monthly : 0;
+  var total = service + deoMo + litterMo;
   var initial = (opts.waiveInitial || P.waiveInitialClean) ? 0 : P.initialClean;
   var first = total + initial;
   var agree = '$' + total + '/mo' +
     (deoMo ? ' (includes ' + treatments + ' deodorize treatments at $15 each)' : '') +
+    (litterMo ? ' (includes ' + lit.text + ')' : '') +
     (initial ? ', with a first invoice of $' + first + ' including the one-time $' + initial + ' initial clean'
              : ', with the $' + P.initialClean + ' initial clean fee waived');
   return { manual:false, freq:freq, tier:tier, mult:mult, dogs:dogs,
            base:base, service:service, visits:visits, treatments:treatments, deoMo:deoMo,
+           litter: lit, litterMo: litterMo, yardMo: service + deoMo,
            total:total, per:'/mo', initial:initial, first:first, agree:agree };
 }
