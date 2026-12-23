@@ -186,7 +186,7 @@ def engine_prices():
     js = ("global.window=global;" + (ROOT / 'pricing.js').read_text() +
           ";const q=f=>clppsQuote({zip:'63376',dogs:1,freq:f}).service;"
           "console.log(JSON.stringify({weekly:q('weekly'),biweekly:q('biweekly'),twice:q('twiceweekly'),"
-          "onetime:CLPPS_PRICING.onetime,deo:CLPPS_PRICING.deodorize}))")
+          "onetime:CLPPS_PRICING.onetime,deo:CLPPS_PRICING.deodorize,litter:CLPPS_PRICING.litter.weekly.first}))")
     out = subprocess.run(['node', '-e', js], capture_output=True, text=True, check=True).stdout
     return json.loads(out)
 
@@ -203,6 +203,7 @@ def business_schema(page_url, area_name=None, area_state='MO'):
         ('Twice-a-week pooper scooper service', 'For busy yards that stay spotless.', P['twice'], 'MONTH'),
         ('One-time yard cleanup', 'Spring cleanups, move-outs, party prep. Priced by time on site.', P['onetime'], None),
         ('Deodorize & sanitize treatment', 'Pet-safe odor treatment, per visit. Seasonal: paused once it drops below 50F.', P['deo'], None),
+        ('Cat litter box exchange', 'Clean, lined litter boxes filled with fresh litter, swapped for the used ones on your porch. Weekly, per visit, first litter box.', P['litter'], None),
     ]
     cities_served = [{"@type": "City", "name": "%s, %s" % (n, st)} for _, n, st, *_ in CITIES]
     counties = ["St. Charles County, MO", "St. Louis County, MO", "St. Louis City, MO", "Franklin County, MO",
@@ -291,6 +292,20 @@ def js(text):
     in - the script died on 'Fallon and the page showed the static sentence
     instead of the live price."""
     return text.replace('\\', '\\\\').replace("'", "\\'")
+
+
+LITTER_LI = re.compile(r'\n    <li><strong>Cat litter box exchange</strong>[^\n]*</li>')
+
+
+def litter_line(html):
+    """Litter box exchange (23 Dec 2026) in each city's list of services, after
+    the deodorize line, with the price from pricing.js. Rewritten on every
+    run, so a price change reaches every city page."""
+    li = ('\n    <li><strong>Cat litter box exchange</strong> &mdash; clean, filled litter boxes swapped for your used ones on your porch, '
+          'from $%d a visit. <a href="/litter-box-exchange/">How it works</a></li>' % engine_prices()['litter'])
+    html = LITTER_LI.sub('', html)
+    m = re.search(r'\n\s*<li><strong>Deodorize &amp; sanitize</strong> add-on[^\n]*</li>', html)
+    return html[:m.end()] + li + html[m.end():] if m else html
 
 
 def price_block(slug, name, state, zip_, county, big_lots):
@@ -560,6 +575,7 @@ def run(check=False):
         out = upsert_block(out, PRICE_START, PRICE_END, price_block(slug, name, state, zip_, county, big),
                            before_marker='<h2>Pooper scooper service options')
         out = upsert_block(out, AREAS_START, AREAS_END, areas_block(slug))
+        out = litter_line(out)
         if out != html or not path.exists():
             if check:
                 problems.append('%s: out of step' % slug)
