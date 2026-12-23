@@ -26,7 +26,18 @@ const SCENES = {
     <div class="hill h1"></div><div class="hill h2"></div>
     <div class="logo"><img src="${logo}"></div>
     <div class="txt"><div class="small">A NOTE FROM CL PROFESSIONAL PET SERVICES</div><div class="big">Snow is on the way</div><div class="rule"></div><div class="sub">Here is the plan for your yard</div></div>
-    <div class="paws">🐾</div><div class="turkey">⛄</div>`
+    <div class="paws">🐾</div><div class="turkey">⛄</div>`,
+  /* Closed for Christmas: a deep green evening, snow, a tree. */
+  'christmas-2026': `
+    <style>body{background:#0A3D2E}.sky{background:radial-gradient(120% 90% at 50% 0%,#2FA36F 0%,#14734F 40%,#0B4F38 78%,#06321F 100%)}
+      .big{text-shadow:0 3px 14px rgba(0,30,15,.6);font-size:52px}.rule{background:#FFD23F}.sub{color:#F3FFF8;font-weight:700}.small{color:#FFE08A}.logo{box-shadow:0 3px 12px rgba(0,30,15,.45)}.h1{background:#EEF6FC}</style>
+    <script>window.FLAKES = 1;</script>
+    <div class="sky"></div>
+    <div id="fall"></div>
+    <div class="hill h1"></div><div class="hill h2"></div>
+    <div class="logo"><img src="${logo}"></div>
+    <div class="txt"><div class="small">FROM ALL OF US AT CL PROFESSIONAL PET SERVICES</div><div class="big">Merry Christmas</div><div class="rule"></div><div class="sub">We are closed Friday, December 25</div></div>
+    <div class="paws">🎁</div><div class="turkey">🎄</div>`
 };
 const CSS = `
   *{box-sizing:border-box;margin:0;padding:0}

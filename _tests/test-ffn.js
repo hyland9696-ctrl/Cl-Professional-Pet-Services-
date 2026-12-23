@@ -9,6 +9,8 @@ const cfg = fs.readFileSync(path.join(ROOT, '_config.yml'), 'utf8');
 ok('the backend script is kept off the published site', /^\s*- hq-8k3v51\/apps-script\.gs$/m.test(cfg) && /^\s*- hq-8k3v51\/code\.txt$/m.test(cfg));
 const gif = fs.readFileSync(path.join(ROOT, 'email', 'ffn-2026.gif'));
 ok('the header is an animated GIF small enough to travel inside an email', gif.slice(0, 6).toString() === 'GIF89a' && gif.includes(Buffer.from('NETSCAPE2.0')) && gif.length < 600000, gif.length + ' bytes');
+{ const x = fs.readFileSync(path.join(ROOT, 'email', 'christmas-2026.gif')), tr = fs.readFileSync(path.join(ROOT, 'hq-8k3v51', 'index.html'), 'utf8');
+  ok('the Closed for Christmas email: a moving header, closed Friday December 25, Friday visits on Thursday or Saturday, and a thank-you', x.slice(0, 6).toString() === 'GIF89a' && x.includes(Buffer.from('NETSCAPE2.0')) && x.length < 600000 && /key: 'xmas26'[^}]*hero: 'christmas-2026\.gif'/.test(tr) && /Closed Friday, December 25/.test(tr) && /Thursday, December 24 or Saturday, December 26/.test(tr) && /We truly appreciate you/.test(tr) && /key: 'xmas26'[^}]*groups: \['active'\]/.test(tr)); }
 const fill = new Function(gs + '\nreturn fillBlastHtml_;')();
 ok('the script puts each customer\'s own code where {ref} is, and nothing that is not a code', fill('<a href="https://x/?ref={ref}">{first}</a>', { first: 'Ann', ref: 'ann-a1b' }) === '<a href="https://x/?ref=ann-a1b">Ann</a>' && fill('?ref={ref}', { first: 'A', ref: '"><script>' }) === '?ref=');
 ok('and tells the tracker it can', /remaining: c \? MS_DAILY_LIMIT : 0, ref: true/.test(gs));
