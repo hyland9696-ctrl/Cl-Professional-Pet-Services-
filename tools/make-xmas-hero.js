@@ -6,7 +6,7 @@
    Friday's visits go), because classic Outlook shows only that one. */
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
-const W = 600, H = 400, FRAMES = 28, SCALE = Number(process.env.HERO_SCALE || 1.5);
+const W = 600, H = 430, FRAMES = 28, SCALE = Number(process.env.HERO_SCALE || 1.5);
 const logo = 'data:image/png;base64,' + fs.readFileSync(path.join(__dirname, '..', 'images', 'logo.png')).toString('base64');
 const HTML = `<!doctype html><html><head><meta charset="utf-8"><style>
   *{box-sizing:border-box;margin:0;padding:0}
@@ -21,7 +21,10 @@ const HTML = `<!doctype html><html><head><meta charset="utf-8"><style>
   #pill{position:absolute;z-index:4;left:50%;top:178px;width:336px;margin-left:-168px;height:48px;border-radius:25px;background:#C62828;color:#fff;text-align:center;font-weight:900;font-size:21px;line-height:48px;box-shadow:0 5px 0 #8E1B1B,0 9px 18px rgba(0,20,10,.4);border:2px solid #FFD23F}
   #sub{position:absolute;z-index:4;left:0;right:0;top:244px;text-align:center;color:#F3FFF8;font-size:14px;font-weight:700}
   .hill{position:absolute;z-index:1;left:-10%;width:120%;border-radius:50% 50% 0 0/100% 100% 0 0}
-  .h1{bottom:-70px;height:128px;background:#E3EEF6}.h2{bottom:-86px;height:128px;left:20%;background:#fff}
+  .h1{bottom:-92px;height:160px;background:#E3EEF6}.h2{bottom:0;left:0;width:100%;height:58px;background:#fff;border-radius:0;border-top:5px solid #EEF5FA}
+  .antler{position:absolute;z-index:6}
+  .nose{position:absolute;z-index:6;width:13px;height:13px;border-radius:50%;background:#FF2B2B}
+  .rein{position:absolute;z-index:4;height:3px;background:#7A3B1D;border-radius:2px;transform-origin:left center}
   .s{position:absolute;z-index:2;border-radius:50%;background:#fff}
   .e{position:absolute;z-index:5;font-family:'Noto Color Emoji'}
   .bulb{position:absolute;z-index:3;width:11px;height:14px;border-radius:50% 50% 50% 50%/40% 40% 60% 60%}
@@ -44,16 +47,20 @@ const HTML = `<!doctype html><html><head><meta charset="utf-8"><style>
       var bx = 12 + b * 41, u = (bx + 10) / (W + 20), by = 22 - 34 * Math.pow(2 * u - 1, 2) + 2, on = (b + Math.floor(f / 4)) % 2 === 0, c = COL[b % COL.length];
       h += '<div class="bulb" style="left:' + bx + 'px;top:' + by.toFixed(0) + 'px;background:' + c + ';opacity:' + (on ? 1 : .35) + ';box-shadow:' + (on ? '0 0 10px 4px ' + c : 'none') + '"></div>';
     }
-    // the tree on the right, its star and ornaments twinkling
-    h += '<div class="e" style="left:' + (W - 96) + 'px;bottom:26px;font-size:64px">\\ud83c\\udf84</div>';
-    h += '<div class="e" style="left:' + (W - 76) + 'px;bottom:' + (92 + (f % 4 < 2 ? 0 : 2)) + 'px;font-size:' + (f % 4 < 2 ? 22 : 17) + 'px">\\u2b50</div>';
-    [[-84, 60], [-50, 44], [-70, 34]].forEach(function(p, i){ if ((f + i * 2) % 6 < 3) h += '<div class="e" style="left:' + (W + p[0]) + 'px;bottom:' + p[1] + 'px;font-size:12px">\\u2728</div>'; });
-    h += '<div class="e" style="left:22px;bottom:' + (24 + (f % 6 < 3 ? 0 : 3)) + 'px;font-size:34px">\\ud83c\\udf81</div>';
-    // the dog and the sled cross the snow once a loop
-    var dx = -150 + t * (W + 260), hop = f % 2 ? 2 : 0;
-    h += '<div class="e" style="left:' + (dx + 66).toFixed(0) + 'px;bottom:' + (30 + hop) + 'px;font-size:34px;transform:scaleX(-1)">\\ud83d\\udc15</div>';
-    h += '<div class="e" style="left:' + dx.toFixed(0) + 'px;bottom:28px;font-size:34px;transform:scaleX(-1)">\\ud83d\\udef7</div>';
-    h += '<div class="e" style="left:' + (dx + 8).toFixed(0) + 'px;bottom:' + (46 + (1 - hop)) + 'px;font-size:19px">\\ud83c\\udf81</div>';
+    // the tree on the right, its star twinkling, with the gifts resting under it on the snow
+    h += '<div class="e" style="left:' + (W - 104) + 'px;bottom:44px;font-size:74px">\\ud83c\\udf84</div>';
+    h += '<div class="e" style="left:' + (W - 80) + 'px;bottom:' + (122 + (f % 4 < 2 ? 0 : 2)) + 'px;font-size:' + (f % 4 < 2 ? 24 : 19) + 'px">\\u2b50</div>';
+    [[-92, 84], [-52, 66], [-76, 54]].forEach(function(p, i){ if ((f + i * 2) % 6 < 3) h += '<div class="e" style="left:' + (W + p[0]) + 'px;bottom:' + p[1] + 'px;font-size:12px">\\u2728</div>'; });
+    h += '<div class="e" style="left:' + (W - 132) + 'px;bottom:42px;font-size:26px">\\ud83c\\udf81</div><div class="e" style="left:' + (W - 40) + 'px;bottom:42px;font-size:22px">\\ud83c\\udf81</div>';
+    // the reindeer dog: big, antlers, a red nose that glows, pulling the sled of gifts across the snow once a loop
+    var dx = -250 + ((t + 0.47) % 1) * (W + 300), hop = f % 2 ? 3 : 0, glow = f % 4 < 2;
+    h += '<div class="e" style="left:' + dx.toFixed(0) + 'px;bottom:48px;font-size:58px;transform:scaleX(-1)">\\ud83d\\udef7</div>';
+    h += '<div class="e" style="left:' + (dx + 6).toFixed(0) + 'px;bottom:84px;font-size:27px">\\ud83c\\udf81</div><div class="e" style="left:' + (dx + 32).toFixed(0) + 'px;bottom:88px;font-size:22px">\\ud83c\\udf81</div>';
+    h += '<div class="rein" style="left:' + (dx + 62).toFixed(0) + 'px;bottom:' + (78 + hop) + 'px;width:66px;transform:rotate(-8deg)"></div>';
+    var gx = dx + 112;
+    h += '<div class="e" style="left:' + gx.toFixed(0) + 'px;bottom:' + (42 + hop) + 'px;font-size:68px;transform:scaleX(-1)">\\ud83d\\udc15</div>';
+    h += '<svg class="antler" style="left:' + (gx + 38).toFixed(0) + 'px;bottom:' + (104 + hop) + 'px" width="46" height="34" viewBox="0 0 46 34"><g fill="none" stroke="#7A4A21" stroke-width="4" stroke-linecap="round"><path d="M14 33 L10 14 L3 6 M10 14 L15 3 M11 22 L3 19"/><path d="M30 33 L35 14 L42 6 M35 14 L30 3 M34 22 L42 19"/></g></svg>';
+    h += '<div class="nose" style="left:' + (gx + 74).toFixed(0) + 'px;bottom:' + (88 + hop) + 'px;box-shadow:0 0 ' + (glow ? '14px 6px' : '6px 2px') + ' rgba(255,60,60,' + (glow ? '.95' : '.6') + ')"></div>';
     document.getElementById('fx').innerHTML = h;
     var third = Math.floor(f / (F / 2)) % 2;
     document.getElementById('sub').textContent = third === 0 ? 'Friday visits move to Thursday or Saturday' : 'Thank you for a wonderful year \\u2764\\ufe0f';
