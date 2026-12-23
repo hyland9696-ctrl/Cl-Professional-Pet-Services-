@@ -344,7 +344,16 @@ function pushLead_(l) {
   }
 }
 
+/* Corey, 23 Dec 2026: "he gets multiple emails; the Gmail email need to only
+   get emails when someone first signs up and when they want to start and
+   that's it. Not from my personal." Every lead was reaching that inbox
+   twice: once from the website's form, and once from here, sent by the
+   Google account this script runs under. This copy is the one switched
+   off. The website's own email for a quote request and for a start is the
+   one email each; the phones still get their push. */
+var LEAD_EMAILS = false;
 function notifyLead_(l) {
+  if (!LEAD_EMAILS) return;
   var t = String(l.type || '');
   // Analytics pings, no email. OUTAREA fires every time somebody types a ZIP
   // we do not cover, so mailing it would bury the real leads.
@@ -819,6 +828,8 @@ function doPost(e) {
     var giftMail = false; try { giftMail = giftConfirm_(l); } catch (e5) {}
     // a yes to a quote: the two steps before the first visit, in writing, from our own mailbox
     if (!giftMail && !trusted) { try { giftMail = startConfirm_(l, prev, sh); } catch (e6) {} }
+    // a no, or somebody outside our routes: the website no longer emails the office for these, so their thank-you comes from here
+    if (!giftMail && !trusted) { try { publicAck_(l, prev); } catch (e7) {} }
     if (String(l.type) === 'CONFIG') { try { CacheService.getScriptCache().remove('public_stats'); } catch (e) {} }
     // an acceptance, and the office has switched on automatic sign-up:
     // put them in Sweep&Go now, if Sweep&Go's own price agrees with the quote
@@ -3307,6 +3318,31 @@ function startConfirm_(l, prev, sh) {
   cache.put(key, '1', 21600); cache.put(day, String(today + 1), 90000);
   return true;
 }
+/* The note a customer used to get from the website's form service when they
+   said no to a quote, or asked from outside our routes. Sent from the
+   office mailbox, once per address in six hours, under the same daily cap
+   as the start confirmations (a stranger's click must not turn this into a
+   mail cannon). The words are fixed: nothing they typed goes into it. */
+var PUBLIC_ACKS = {
+  DECLINED: { subject: 'Your quote is saved for 6 months',
+    body: 'Thanks for letting us know \u2014 no hard feelings at all. We\u2019ve saved your quote and we\u2019ll honor it for a full 6 months, so if anything changes just call or text (636) 375-4342 and mention it. If it was the price, it is worth a conversation: we can often do something on a larger yard or a different schedule.' },
+  WAITLIST: { subject: 'We got your request',
+    body: 'Thanks for reaching out! You are outside our current routes, but we open new areas based on exactly this \u2014 people asking. Somebody from our team will contact you personally to talk about your yard and what it would take to get a route running near you. Want to talk sooner? Call or text (636) 375-4342.' }
+};
+function publicAck_(l, prev) {
+  var t = String(l.type || ''), a = PUBLIC_ACKS[t];
+  if (!a || l.silent || /\[TM:1\]/.test(String(l.crmnotes || ''))) return false;
+  if (prev && String(prev.type) === t) return false;
+  var email = String(l.email || '').trim();
+  if (!/^[^\s@<>"',;]+@[^\s@<>"',;]+\.[A-Za-z]{2,}$/.test(email) || !officeMailReady_()) return false;
+  var cache = CacheService.getScriptCache(), key = 'pa_' + hmacHex_('ack', t + email.toLowerCase()).slice(0, 20), day = 'scday_' + new Date().toISOString().slice(0, 10);
+  if (cache.get(key)) return false;
+  var today = parseInt(cache.get(day) || '0', 10); if (today >= START_CONFIRM_PER_DAY) return false;
+  var first = (String(l.name || '').trim().split(/\s+/)[0] || '').replace(/[^A-Za-z'\-]/g, '').slice(0, 20) || 'there';
+  sendCustomerMail_({ to: email, subject: a.subject, body: 'Hi ' + first + ',\n\n' + a.body + '\n\n\u2014 CL Professional Pet Services\nSt. Peters, MO \u00b7 (636) 375-4342 \u00b7 clpropetservices.com' });
+  cache.put(key, '1', 21600); cache.put(day, String(today + 1), 90000);
+  return true;
+}
 function startConfirmText_(first) {
   return 'Hi ' + first + ',\n\nThank you for choosing CL Professional Pet Services! Your request to start service is in, and we will reach out within one business day to confirm your start date.\n\n' +
     'BEFORE YOUR FIRST VISIT, TWO STEPS ARE REQUIRED:\n' +
@@ -3507,7 +3543,7 @@ function weeklyDigest() {
   for (var k2 in closedIds) closed++;
   for (var k3 in yesIds) answered++;
   for (var k4 in noIds) declined++;
-  MailApp.sendEmail({
+  sendOfficeMail_({   // from the office mailbox, not the Google account the script runs under
     to: 'info@clpropetservices.com',
     subject: 'CLPPS weekly: ' + leads + ' lead' + (leads === 1 ? '' : 's') + ', ' + views + ' site visits',
     body: 'Your website, last 7 days:\n\n' +

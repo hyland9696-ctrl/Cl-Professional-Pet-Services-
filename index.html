@@ -1350,14 +1350,10 @@
       document.getElementById('q-waitdone').style.display = 'block';
       document.getElementById('q-zipmsg').style.display = 'none';
     };
-    fetch('https://formsubmit.co/ajax/' + FORM_EMAIL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-      body: JSON.stringify(payload)
-    }).then(function(r){ return r.json(); }).then(done).catch(function(){
-      // the record is already in the tracker, so still thank them
-      done();
-    });
+    // Out of area is not a sign-up: it is on the tracker's Out of area list and
+    // the phones, and the script sends them the note from the office mailbox.
+    // The Gmail inbox is kept for sign-ups and starts only.
+    done();
   }
   function qSet(key, val, el){
     q[key] = val;
@@ -2038,7 +2034,11 @@
     var waitFor = accept && filed && filed.then ? Promise.race([filed, new Promise(function(r){ setTimeout(function(){ r(null); }, 4000); })]) : Promise.resolve(null);
     waitFor.then(function(res){ if (res && res.confirmed){ delete payload._autoresponse; payload.Confirmation = 'emailed from info@ by the tracker'; } qSend(); });
     function qSend(){
-    qMail(payload, function(){
+    /* Corey: "the Gmail email need to only get emails when someone first signs
+       up and when they want to start and that's it." A no is on the tracker
+       card and the phones already; its thank-you note comes from the office
+       mailbox, sent by the script. So a no sends no office email. */
+    (accept ? qMail : function(pl, ok){ ok(); })(payload, function(){
       if (accept){
         // Meta's Lead event means one thing only: a confirmed activation.
         if (!leadTracked){
