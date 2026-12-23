@@ -5,6 +5,7 @@ const { ROOT, ORIGIN, launch, reporter, stubNetwork } = require('./lib');
 const fs = require('fs'), path = require('path');
 const { ok, done } = reporter();
 const gs = fs.readFileSync(path.join(ROOT, 'hq-8k3v51', 'apps-script.gs'), 'utf8');
+ok('the welcome email carries the important note: card and Terms before the first visit, or the visit moves', /IMPORTANT, BEFORE YOUR FIRST VISIT: two things must be done in your Sweep&Go client account\. 1\) Put a credit or debit card on file\. 2\) Accept our Terms of Service\./.test(gs) && /move your visit to the next available day/.test(gs));
 ok('the script sends how each customer\'s newest invoice is paid', /ptype\[pk\] = String\(r\[H\.pay_type\]\)/.test(gs) && /ptype: ptype/.test(gs));
 (async () => {
   const b = await launch();
@@ -58,6 +59,20 @@ ok('the script sends how each customer\'s newest invoice is paid', /ptype\[pk\] 
   ok('the pays-by-check list waits for the newer script', /fills in once the newest Code\.gs/.test(await text('check')));
   withPtype = true; await p.evaluate(() => loadBilling(true)); await p.waitForTimeout(600);
   ok('then it lists active customers with no card who are paid up, to look at only: no email button', /\(1\)/.test(await text('check')) && /Check Chuck/.test(await text('check')) && !/Paid Pam|Overdue Ollie/.test(await text('check')) && /Corey handles these/.test(await text('check')) && !(await p.$('.cd-list[data-k="check"] button')));
+  /* every active customer: card on file and Terms accepted */
+  const sum = (await p.textContent('#cd-sum')).replace(/\s+/g, ' ');
+  ok('the top line counts every active customer: who has accepted the Terms and who has a card (worked out from how Sweep&Go bills them)', /Of 6 active customers: .* 0 have accepted the Terms · .* 2 have a card on file/.test(sum), sum);
+  ok('the Terms list is every active customer with no tick, each with their card status, and an email to ask them', /not accepted yet \(6\)/.test(await text('terms')) && /Paid Pam card on file/.test(await text('terms')) && /Check Chuck no card on file/.test(await text('terms')) && !/New Nora/.test(await text('terms')) && /Email 4 of them/.test(await text('terms')), await text('terms'));
+  await p.evaluate(() => { setFilter('all'); }); await p.waitForTimeout(300);
+  const row = (await p.textContent('#card-P1 .acct-row')).replace(/\s+/g, ' '), rowK = (await p.textContent('#card-K1 .acct-row')).replace(/\s+/g, ' ');
+  ok('every active card says it too: card on file or not, and a box for the Terms', /✓ card on file/.test(row) && /Terms accepted/.test(row) && /✗ no card on file/.test(rowK) && /I see one in Sweep&Go/.test(rowK) && !(await p.$('#card-N1 .acct-row')), row + ' | ' + rowK);
+  await p.click('#card-P1 .acct-ta'); await p.waitForTimeout(300);
+  ok('ticking Terms accepted on a card saves it, dated, and the count goes up and the list down', posts.some(x => x.action === 'update' && x.id === 'P1' && /\[TA:\d{4}-\d\d-\d\d\]/.test(x.notes)) && await p.evaluate(() => { renderCards(); return /1 have accepted the Terms/.test(document.getElementById('cd-sum').textContent) && !/Paid Pam/.test(document.querySelector('.cd-list[data-k="terms"]').textContent); }));
+  await p.click('.cd-list[data-k="terms"] .cd-row:has-text("Check Chuck") .cd-ta'); await p.waitForTimeout(300);
+  ok('and it can be ticked from the list', posts.some(x => x.action === 'update' && x.id === 'K1' && /\[TA:/.test(x.notes)) && /2 have accepted the Terms/.test(await p.textContent('#cd-sum')));
+  await p.click('.cd-list[data-k="terms"] button:has-text("Email")'); await p.waitForTimeout(200);
+  ok('the email asks them to accept the Terms in their account, with the link', /please accept our updated Terms of Service/.test(await p.textContent('#cd-pv-terms')) && /https:\/\/client\.sweepandgo\.com\/login/.test(await p.textContent('#cd-pv-terms')) && /clpropetservices\.com\/#terms/.test(await p.textContent('#cd-pv-terms')));
+  await p.click('.cd-list[data-k="terms"] button:has-text("Hide the email")'); await p.waitForTimeout(150);
   // card failed: write, preview, send
   await p.click('.cd-list[data-k="failed"] button:has-text("Email 1 of them")'); await p.waitForTimeout(200);
   const pv = await p.textContent('#cd-pv-failed');

@@ -768,6 +768,31 @@ function litterRow(l){
   }
   return h + '</div>';
 }
+/* ---- Card on file and Terms accepted, for every active customer ----
+   Jesse: "all active customers I need to know if card is on file and most
+   importantly if they accepted our terms." The card answers itself where
+   it can: Sweep&Go bills an invoice to a card when one is on file and marks
+   it 'check' when none is. Nothing in Sweep&Go's data says whether the
+   Terms were accepted, so that one is a tick the office makes after
+   looking in Sweep&Go. */
+function acctCard(l){
+  var fu = fuParse(l.crmnotes);
+  if (fu.cc) return { v: 'yes', how: 'ticked ' + bonusFmt(fu.cc) };
+  var be = billedElsewhere(l); if (be && be.how === 'qbo') return { v: 'na', how: 'billed in QuickBooks' };
+  var pt = ''; if (billing && billing.ptype) namesOf(l).forEach(function(n){ if (billing.ptype[n]) pt = billing.ptype[n]; });
+  if (pt === 'credit_card') return { v: 'yes', how: 'pays by card in Sweep&Go' };
+  if (pt === 'check') return { v: 'no', how: 'last invoice was not on a card' };
+  return { v: '?', how: billing && billing.ptype ? 'no invoice yet' : 'not known yet' };
+}
+function acctRow(l){
+  if ((l.status || 'new') !== 'closed' || !isLead(l) || firstVisitPending(l)) return '';   // a new customer has the fuller box above
+  var fu = fuParse(l.crmnotes), c = acctCard(l), id = jq(l.id);
+  var cardTxt = c.v === 'yes' ? '<span style="color:#188663;">&#10003; card on file</span>' : c.v === 'no' ? '<span style="color:#B3261E;">&#10007; no card on file</span>' : c.v === 'na' ? '<span style="color:#707070;">card: QuickBooks</span>' : '<span style="color:#707070;">card: ' + esc(c.how) + '</span>';
+  return '<div class="acct-row" style="background:' + (fu.ta ? '#F3F8F5' : '#FFF8E1') + ';border-radius:9px;padding:5px 11px;margin-top:8px;font-size:12.5px;font-weight:600;display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center;">' +
+    '<span title="' + esc(c.how) + '">&#128179; ' + cardTxt + '</span>' +
+    (c.v === 'no' || c.v === '?' ? '<label style="display:inline-flex;align-items:center;gap:5px;min-height:32px;font-weight:400;"><input type="checkbox" class="acct-cc" onchange="setReady(\'' + id + '\',\'cc\',this.checked)"> I see one in Sweep&amp;Go</label>' : '') +
+    '<label style="display:inline-flex;align-items:center;gap:6px;min-height:32px;' + (fu.ta ? 'color:#188663;' : 'color:#7a5c00;') + '"><input type="checkbox" class="acct-ta" ' + (fu.ta ? 'checked' : '') + ' onchange="setReady(\'' + id + '\',\'ta\',this.checked)" style="width:17px;height:17px;"> &#128220; Terms accepted' + (fu.ta ? ' <span style="font-weight:400;color:#707070;">' + esc(bonusFmt(fu.ta)) + '</span>' : '') + '</label></div>';
+}
 function readyRow(l){
   if (!firstVisitPending(l)) return '';
   var fu = fuParse(l.crmnotes), miss = readyMissing(l), warn = readyWarn(l), d = smsDigits(l);
@@ -1001,7 +1026,7 @@ function numbersOpen(){
    that was already live looked as if it had not worked. BUILD is stamped
    into this file and into version.json by tools/stamp-assets.py; when the
    two differ, a bar across the top offers the reload. */
-var BUILD = '87f98435';
+var BUILD = 'dac2cc33';
 function checkBuild(){
   try {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; })
@@ -7521,6 +7546,9 @@ var CARD_LISTS = [
   { k: 'nocard', tag: 'card-onfile', title: '&#128683; No card on file, and behind', sub: 'Active customers with no card in Sweep&amp;Go and an unpaid invoice.',
     subject: '{first}, please add a card on file for your yard service',
     body: 'Hi {first},\n\nIt\u2019s Jesse with CL Professional Pet Services. We are moving all of our customers to a card on file, so each invoice is paid automatically and nobody has to remember a payment.\n\nPlease add a credit or debit card in your client account by [DATE]: {link}\n\nIt takes about a minute. Your account has an open balance right now, and adding a card takes care of that too.\n\nWe never take card numbers by phone, text or email. Questions? Reply here or call or text me at (636) 375-4342.\n\nThank you for being a customer!' },
+  { k: 'terms', tag: 'terms-accept', title: '&#128220; Terms of Service not accepted yet', sub: 'Every active customer with no tick for the Terms. Sweep&amp;Go does not tell us who has accepted, so tick each one here as you see it there. The email asks them to do it.',
+    subject: '{first}, please accept our updated Terms of Service',
+    body: 'Hi {first},\n\nIt\u2019s Jesse with CL Professional Pet Services. We have updated our Terms of Service, and we need every customer to accept them in their client account.\n\nIt takes about a minute: sign in here and accept the Terms when it asks: {link}\n\nYou can read them first at https://clpropetservices.com/#terms\n\nWhile you are there, please make sure a credit or debit card is on file. We never take card numbers by phone, text or email.\n\nQuestions? Reply here or call or text me at (636) 375-4342.\n\nThank you for being a customer!' },
   /* Jesse: "The 4 who pay by check on time, don't worry about those guys. Corey's the one who deals with them." Shown, never emailed from here. */
   { k: 'check', tag: 'card-onfile', noMail: true, title: '&#9993;&#65039; No card on file, paid up (checks)', sub: 'Active customers who pay another way and are not behind. Corey handles these himself: there is no email for this list.', subject: '', body: '' }
 ];
@@ -7532,9 +7560,14 @@ function toggleCards(force){
 }
 function cardsTag(L){ return L.monthly ? L.tag + '-' + new Date().toISOString().slice(0, 7) : L.tag; }
 function cardsData(){
-  var D = { 'new': [], failed: [], nocard: [], check: [], ptype: !!(billing && billing.ptype) };
+  var D = { 'new': [], failed: [], nocard: [], check: [], terms: [], ptype: !!(billing && billing.ptype), active: 0, termsYes: 0, cardYes: 0 };
   leads.forEach(function(l){ if (!isLead(l) || fuParse(l.crmnotes).tm) return; if (notReady(l)){ var sd = fuParse(l.crmnotes).sd; D['new'].push({ l: l, sd: sd || '9999', why: (sd ? 'first visit ' + shortDay(sd) : 'no first visit date yet') + ' \u00b7 needs ' + readyMissing(l).join(' and ') }); } });
   D['new'].sort(function(a, b){ return a.sd < b.sd ? -1 : a.sd > b.sd ? 1 : 0; });
+  // every active customer: who has the Terms ticked, who has a card
+  leads.forEach(function(l){ if (!isLead(l) || (l.status || 'new') !== 'closed' || fuParse(l.crmnotes).tm || notReady(l)) return;
+    var c = acctCard(l), ta = fuParse(l.crmnotes).ta; D.active++; if (ta) D.termsYes++; if (c.v === 'yes') D.cardYes++;
+    if (!ta) D.terms.push({ l: l, why: c.v === 'yes' ? 'card on file' : c.v === 'no' ? 'no card on file' : c.v === 'na' ? 'billed in QuickBooks' : 'card: ' + c.how }); });
+  D.terms.sort(function(a, b){ return String(a.l.name || '').toLowerCase() < String(b.l.name || '').toLowerCase() ? -1 : 1; });
   if (!billing) return D;
   var isNew = {}; D['new'].forEach(function(r){ isNew[r.l.id] = 1; });
   var owes = {};
@@ -7593,14 +7626,16 @@ function renderCards(){
   if (cardsShow) cardsKeep(cardsShow);
   var head = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><div style="font-weight:800;font-size:15px;">&#128179; Cards on file</div><button onclick="toggleCards(false)" style="background:none;border:none;font-size:20px;line-height:1;color:#707070;cursor:pointer;" aria-label="Close">&times;</button></div>';
   var D = cardsData(), h = head;
+  h += '<div id="cd-sum" style="background:#F3F8F5;border-radius:10px;padding:9px 12px;margin-top:8px;font-size:13px;font-weight:700;">Of ' + D.active + ' active customers: <span style="color:' + (D.termsYes === D.active ? '#188663' : '#7a5c00') + ';">&#128220; ' + D.termsYes + ' have accepted the Terms</span> &middot; <span style="color:#188663;">&#128179; ' + D.cardYes + ' have a card on file</span></div>';
   if (!billing) h += '<div style="font-size:12.5px;color:#707070;margin-top:6px;">Loading the billing from Sweep&amp;Go&hellip; the new-customer list below does not need it.</div>';
   CARD_LISTS.forEach(function(L){
     var rows = D[L.k], a = cardsAudience(L, rows), owed = rows.reduce(function(s, r){ return s + (r.owed || 0); }, 0);
     h += '<div class="cd-list" data-k="' + L.k + '"><h4 style="font-size:13px;font-weight:800;margin:14px 0 2px;">' + L.title + ' <span style="font-weight:400;color:#707070;">(' + rows.length + (owed ? ' \u00b7 ' + money(owed) : '') + ')</span></h4><div style="font-size:11.5px;color:#707070;margin-bottom:4px;">' + L.sub + '</div>';
     if (L.k === 'check' && !D.ptype){ h += '<div style="font-size:12.5px;color:#7a5c00;background:#FFF8E1;border-radius:10px;padding:8px 11px;">This list fills in once the newest Code.gs is pasted and deployed.</div></div>'; return; }
-    if (L.k !== 'new' && !billing){ h += '</div>'; return; }
+    if (L.k !== 'new' && L.k !== 'terms' && !billing){ h += '</div>'; return; }
     h += rows.length ? rows.map(function(r){ var id = jq(r.l.id), fu = fuParse(r.l.crmnotes);
       return '<div class="cd-row" style="border-top:1px solid #f1f3f2;padding:6px 0;font-size:12.5px;"><a href="#card-' + esc(r.l.id) + '" onclick="jumpToLead(\'' + id + '\');return false;" style="color:#0F6E56;font-weight:700;">' + esc(r.l.name || '') + '</a> <span style="color:#555;">' + esc(r.why) + '</span>' + (r.mail && !L.noMail ? ' <span style="color:#707070;">\u00b7 ' + esc(r.mail) + '</span>' : '') +
+        (L.k === 'terms' ? ' <label style="display:inline-flex;align-items:center;gap:5px;margin-left:8px;min-height:32px;font-weight:600;"><input type="checkbox" class="cd-ta" onchange="cardsReady(\'' + id + '\',\'ta\',this.checked)"> Terms accepted</label>' : '') +
         (L.k === 'new' ? '<div style="margin-top:2px;">' + (smsDigits(r.l) ? '<a class="cd-text" href="sms:' + esc(smsDigits(r.l)) + '?&body=' + encodeURIComponent(readyText(r.l)).replace(/'/g, '%27') + '" onclick="textLead(\'' + id + '\')" style="display:inline-block;background:#188663;color:#fff;border-radius:8px;padding:6px 10px;min-height:34px;line-height:22px;font-size:12px;text-decoration:none;margin-right:10px;">&#128172; Text</a>' : '') + ['cc', 'ta'].map(function(w){ return '<label style="display:inline-flex;align-items:center;gap:5px;margin-right:12px;min-height:34px;font-weight:600;"><input type="checkbox" ' + (fu[w] ? 'checked' : '') + ' onchange="cardsReady(\'' + id + '\',\'' + w + '\',this.checked)"> ' + (w === 'cc' ? 'Card on file' : 'Terms accepted') + '</label>'; }).join('') + '</div>' : '') + '</div>'; }).join('')
       : '<div style="font-size:12.5px;color:#188663;">Nobody. &#127881;</div>';
     if (rows.length && !L.noMail){
@@ -9907,7 +9942,7 @@ function cardHtml(l){
         '<br><span class="price">' + esc(String(l.price || '').indexOf('$') >= 0 ? l.price : (priceLabel(l) || l.price || '')) + '</span>' +
         (l.honored ? ' &middot; honored until ' + esc(honoredText(l.honored)) : '') +
         (l.notes ? '<br>&#128172; Customer note: ' + esc(l.notes) : '') +
-      '</div>' + srcChip + refChip + bestRow + icChip + azBadge + feLine + weLine + pmRow + dmRow + cmRow + rjRow + prRow + autoRows + sdBadge + readyRow(l) + litterRow(l) + attLine + fuBadge + ageBadge + owedRow + expRow + wcRow + rvRow + whyRow + cxRow + saveRow +
+      '</div>' + srcChip + refChip + bestRow + icChip + azBadge + feLine + weLine + pmRow + dmRow + cmRow + rjRow + prRow + autoRows + sdBadge + readyRow(l) + acctRow(l) + litterRow(l) + attLine + fuBadge + ageBadge + owedRow + expRow + wcRow + rvRow + whyRow + cxRow + saveRow +
       '<div class="stbtns">' + STATUSES.filter(function(s){
         // "Cancelled" is a thing that happens to a customer, not a lead
         return s.k !== 'cancelled' || st === 'closed' || st === 'cancelled';
