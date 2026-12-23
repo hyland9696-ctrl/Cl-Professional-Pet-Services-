@@ -86,9 +86,10 @@ ok('the page is built to be found: title, description, one h1, canonical, servic
       { id:'T2', type:'ENQUIRY', status:'closed', name:'Cat Only Cora', service:'litter box', dogs:'', zip:'63376', price:'$76/mo (litter box exchange, 2 boxes every other week)', crmnotes:'[CD:2026-01-01] [LB:2@biweekly] ', created:'2026-01-01T12:00:00Z' },
       { id:'T3', type:'ACTIVATE', status:'closed', name:'Plain Pete', service:'weekly', dogs:'1', zip:'63376', price:'$85/mo', crmnotes:'[CD:2026-01-01] ', created:'2026-01-01T12:00:00Z' },
     ];
-    const ups = []; stubNetwork(p, {});
+    const ups = [], saved = []; stubNetwork(p, {});
     await p.route('**/script.google.com/**', r => { let body = {}; try { body = JSON.parse(r.request().postData() || '{}'); } catch (e) {}
       if (body.action === 'update'){ ups.push(body); return r.fulfill({ contentType:'application/json', body:'{"ok":true}' }); }
+      if (body.action === 'lead'){ saved.push(body.lead); return r.fulfill({ contentType:'application/json', body:'{"ok":true}' }); }
       return r.fulfill({ contentType:'application/json', body: JSON.stringify({ ok:true, leads: rows, me:{ role:'owner', name:'Owner' } }) }); });
     await p.goto(ORIGIN + '/hq-8k3v51/'); await p.waitForTimeout(1200);
     const c1 = (await p.textContent('#card-T1')).replace(/\s+/g, ' '), c2 = (await p.textContent('#card-T2')).replace(/\s+/g, ' ');
@@ -107,6 +108,29 @@ ok('the page is built to be found: title, description, one h1, canonical, servic
     const src = await p.getAttribute('#de-preview', 'srcdoc'), gif = fs.readFileSync(path.join(ROOT, 'email', 'litter-2026.gif'));
     ok('there is an email to tell current customers: a moving header, the price from the list, a button to the page, nothing about other companies', gif.slice(0, 6).toString() === 'GIF89a' && gif.includes(Buffer.from('NETSCAPE2.0')) && gif.length < 600000 && /<img src="\/email\/litter-2026\.gif"/.test(src) && /We do litter boxes now/.test(src) && /From \$20 a visit/.test(src) && /\$10 for each extra box/.test(src) && /clpropetservices\.com\/litter-box-exchange\/\?utm_source=email&amp;utm_campaign=litter26/.test(src) && />See how it works</.test(src) && src.length < 14000 && !/compan(y|ies) charge/i.test(src));
     if (process.env.SHOT){ const q = await b.newPage({ viewport:{ width:640, height:900 } }); await q.setContent(src.replace(/\/email\//g, ORIGIN + '/email/')); await q.waitForTimeout(500); await q.screenshot({ path: process.env.SHOT, fullPage: true }); await q.close(); }
+    /* the phone quote: Jesse, "The phone quote doesn't have the new options" */
+    await p.evaluate(() => togglePQ()); await p.waitForTimeout(200);
+    await p.fill('#pq-zip', '63376'); await p.waitForTimeout(150);
+    ok('the phone quote asks about litter boxes, and the box count waits for a yes', await p.isVisible('#pq-lb') && !(await p.isVisible('#pq-lbrow')) && /\$85/.test(await p.textContent('#pq-price')));
+    await p.click('#pq-lb .chip:has-text("Weekly swap")'); await p.click('#pq-pans .chip:text-is("2")'); await p.waitForTimeout(150);
+    const pq1 = (await p.textContent('#pq-price')).replace(/\s+/g, ' ');
+    ok('weekly yard with two boxes weekly: $215 a month, the litter boxes and the yard shown apart', /\$215\/mo/.test(pq1) && /\+ \$130\/mo litter boxes \(2 litter boxes, weekly: \$30 a visit × 4\.33 visits a month\)\. Yard alone \$85\/mo/.test(pq1), pq1);
+    await p.click('#pq-lbb .chip:has-text("Name-brand")'); await p.waitForTimeout(100);
+    ok('name-brand litter adds $5 a visit', /\$35 a visit/.test(await p.textContent('#pq-price')));
+    await p.click('#pq-lbb .chip:has-text("House litter")');
+    await p.click('#pq-freq .chip:has-text("No yard service")'); await p.waitForTimeout(150);
+    const pq2 = (await p.textContent('#pq-price')).replace(/\s+/g, ' ');
+    ok('cats only: the litter boxes are the whole price, with no initial clean row', /Litter boxes only · no yard service\s*\$130\/mo/.test(pq2) && /No setup fee/.test(pq2) && !(await p.isVisible('#pq-ic')), pq2);
+    await p.fill('#pq-name', 'Phone Phil'); await p.fill('#pq-phone', '6363754345');
+    await p.click('button[onclick="pqSubmit(\'saved\')"]'); await p.waitForTimeout(400);
+    const pl = saved.find(l => l && l.name === 'Phone Phil');
+    ok('saving it makes a card that says so: the marker, the service, the price', pl && pl.service === 'litter box' && /\[LB:2@weekly\] Phone quote · litter boxes only/.test(pl.crmnotes) && /^\$130\/mo \(litter box exchange, 2 boxes weekly/.test(pl.price) && !/IC:w/.test(pl.crmnotes) && /Litter box exchange: 2 litter boxes, weekly/.test(await p.textContent('#card-' + pl.id)), pl && JSON.stringify(pl).slice(0, 300));
+    await p.evaluate(() => togglePQ()); await p.waitForTimeout(150);
+    await p.fill('#pq-zip', '63376'); await p.click('#pq-freq .chip:has-text("Every other week")'); await p.click('#pq-lb .chip:has-text("Every other week")'); await p.click('#pq-pans .chip:text-is("1")'); await p.waitForTimeout(150);
+    await p.fill('#pq-name', 'Both Bob'); await p.fill('#pq-phone', '6363754346');
+    await p.click('button[onclick="pqSubmit(\'saved\')"]'); await p.waitForTimeout(400);
+    const pb = saved.find(l => l && l.name === 'Both Bob');
+    ok('a yard quote with litter boxes saves one price that names them', pb && pb.service === 'every other week' && /\[LB:1@biweekly\]/.test(pb.crmnotes) && /^\$124\/mo \(includes litter box exchange, 1 box every other week: \$25 a visit, about \$54\/mo\)/.test(pb.price), pb && pb.price);
     ok('the supplies list counts cat litter and box liners', await p.evaluate(() => SUPPLIES.some(s => s.k === 'litter' && s.low === 4) && SUPPLIES.some(s => s.k === 'liners')));
     ok('nothing threw in the tracker', errs.length === 0, errs.join(' | '));
     await p.close();

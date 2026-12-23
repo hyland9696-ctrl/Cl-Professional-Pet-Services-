@@ -571,12 +571,26 @@
 
       <div style="font-size:12px;font-weight:700;color:#555;margin-bottom:4px;">3. How often?</div>
       <div class="chips" id="pq-freq" style="margin-bottom:10px;">
-        <button class="chip" onclick="pqSet('freq','twiceweekly',this)">Twice a week</button><button class="chip on" onclick="pqSet('freq','weekly',this)">Weekly</button><button class="chip" onclick="pqSet('freq','biweekly',this)">Every other week</button><button class="chip" onclick="pqSet('freq','onetime',this)">One-time cleanup</button>
+        <button class="chip" onclick="pqSet('freq','twiceweekly',this)">Twice a week</button><button class="chip on" onclick="pqSet('freq','weekly',this)">Weekly</button><button class="chip" onclick="pqSet('freq','biweekly',this)">Every other week</button><button class="chip" onclick="pqSet('freq','none',this)">No yard service (cats only)</button><button class="chip" onclick="pqSet('freq','onetime',this)">One-time cleanup</button>
       </div>
 
       <div style="font-size:12px;font-weight:700;color:#555;margin-bottom:4px;">4. Deodorize &amp; sanitize? ($15 a treatment)</div>
       <div class="chips" id="pq-deo" style="margin-bottom:10px;">
         <button class="chip on" onclick="pqSet('deo','none',this)">No</button><button class="chip" onclick="pqSet('deo','every',this)">Every visit</button><button class="chip" onclick="pqSet('deo','eo',this)">Every other visit</button>
+      </div>
+
+      <div style="font-size:12px;font-weight:700;color:#555;margin-bottom:4px;">&#128049; Litter box exchange? ($20 a visit weekly, $25 every other week, +$10 each extra box)</div>
+      <div class="chips" id="pq-lb" style="margin-bottom:10px;">
+        <button class="chip on" onclick="pqSet('lb','none',this)">No</button><button class="chip" onclick="pqSet('lb','weekly',this)">Weekly swap</button><button class="chip" onclick="pqSet('lb','biweekly',this)">Every other week</button>
+      </div>
+      <div id="pq-lbrow" style="display:none;">
+        <div style="font-size:12px;font-weight:700;color:#555;margin-bottom:4px;">How many litter boxes?</div>
+        <div class="chips" id="pq-pans" style="margin-bottom:8px;">
+          <button class="chip on" onclick="pqSet('pans','1',this)">1</button><button class="chip" onclick="pqSet('pans','2',this)">2</button><button class="chip" onclick="pqSet('pans','3',this)">3</button><button class="chip" onclick="pqSet('pans','4',this)">4</button><button class="chip" onclick="pqSet('pans','5',this)">5</button><button class="chip" onclick="pqSet('pans','6',this)">6</button>
+        </div>
+        <div class="chips" id="pq-lbb" style="margin-bottom:10px;">
+          <button class="chip on" onclick="pqSet('lbb','',this)">House litter</button><button class="chip" onclick="pqSet('lbb','b',this)">Name-brand litter (+$5 a visit)</button>
+        </div>
       </div>
 
       <div id="pq-minrow" style="display:none;">
@@ -987,7 +1001,7 @@ function numbersOpen(){
    that was already live looked as if it had not worked. BUILD is stamped
    into this file and into version.json by tools/stamp-assets.py; when the
    two differ, a bar across the top offers the reload. */
-var BUILD = 'a9d97e0f';
+var BUILD = '87f98435';
 function checkBuild(){
   try {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; })
@@ -3730,7 +3744,7 @@ function briefText(){
   window.location.href = 'sms:?&body=' + encodeURIComponent(briefText_()).replace(/'/g, '%27');
 }
 /* ---------- Phone quote (in-page pricing + lead capture) ---------- */
-var pq = { dogs:'1', freq:'weekly', deo:'none', ic:(typeof CLPPS_PRICING !== 'undefined' && CLPPS_PRICING.waiveInitialClean) ? 'w' : '', min:'30' };
+var pq = { dogs:'1', freq:'weekly', deo:'none', ic:(typeof CLPPS_PRICING !== 'undefined' && CLPPS_PRICING.waiveInitialClean) ? 'w' : '', min:'30', lb:'none', pans:'1', lbb:'' };   // lb: litter box exchange, on its own schedule; freq 'none' is a cats-only customer
 function togglePQ(){
   var p = document.getElementById('pqPanel');
   var opening = p.style.display === 'none';
@@ -3746,18 +3760,24 @@ function pqSet(key, val, el){
 }
 function pqQuote(){
   var zip = String(document.getElementById('pq-zip').value || '').trim();
-  var r = clppsQuote({ zip: zip, dogs: pq.dogs, freq: pq.freq, deo: deoSeason() === 'on' ? pq.deo : 'none', waiveInitial: pq.ic === 'w', minutes: pq.min });
+  var lit = pq.lb === 'none' ? null : clppsLitter({ pans: pq.pans, freq: pq.lb, brand: pq.lbb === 'b' });
+  // cats only: no yard plan, no ZIP tier, no initial clean; the litter boxes are the whole price
+  if (pq.freq === 'none') return { catOnly: true, manual: false, freq: 'none', litter: lit, total: lit ? lit.monthly : 0, per: '/mo', tier: '', mult: 1, dogs: 0 };
+  var r = clppsQuote({ zip: zip, dogs: pq.dogs, freq: pq.freq, deo: deoSeason() === 'on' ? pq.deo : 'none', waiveInitial: pq.ic === 'w', minutes: pq.min,
+                       pans: lit ? pq.pans : 0, panFreq: pq.lb, panBrand: pq.lbb === 'b' });
   r.deoLater = deoSeason() !== 'on' && pq.deo !== 'none';
+  if (r.manual) r.litter = lit;
   return r;
 }
 function pqCalc(){
   var zip = String(document.getElementById('pq-zip').value || '').trim();
   var tierEl = document.getElementById('pq-tier');
   var box = document.getElementById('pq-price');
-  var isOnce = pq.freq === 'onetime';
-  document.getElementById('pq-icrow').style.display = isOnce ? 'none' : '';
-  document.getElementById('pq-ic').style.display = isOnce ? 'none' : '';
+  var isOnce = pq.freq === 'onetime', catOnly = pq.freq === 'none';
+  document.getElementById('pq-icrow').style.display = isOnce || catOnly ? 'none' : '';
+  document.getElementById('pq-ic').style.display = isOnce || catOnly ? 'none' : '';
   document.getElementById('pq-minrow').style.display = isOnce ? 'block' : 'none';
+  document.getElementById('pq-lbrow').style.display = pq.lb === 'none' ? 'none' : 'block';
 
   if (!/^\d{5}$/.test(zip)){
     tierEl.innerHTML = '<span style="color:#bbb;">enter 5 digits</span>';
@@ -3776,6 +3796,13 @@ function pqCalc(){
   }
   var r = pqQuote();
   document.getElementById('pq-customrow').style.display = r.manual ? 'block' : 'none';
+  var litLine = function(l){ return l.pans + (l.pans === 1 ? ' litter box' : ' litter boxes') + ', ' + (l.freq === 'biweekly' ? 'every other week' : 'weekly') + (l.brand ? ', name-brand litter' : '') + ': $' + l.perVisit + ' a visit &times; ' + l.visits + ' visits a month'; };
+  if (r.catOnly){
+    box.innerHTML = r.litter
+      ? '<div style="font-size:12.5px;opacity:.85;">Litter boxes only &middot; no yard service</div><div style="font-size:30px;font-weight:800;line-height:1.1;margin:2px 0 4px;">$' + r.total + '<span style="font-size:15px;font-weight:600;opacity:.85;">/mo</span></div><div style="font-size:12px;opacity:.9;line-height:1.6;">' + litLine(r.litter) + '<br>No setup fee. $' + CLPPS_PRICING.litter.missed + ' if the boxes are not out.</div>'
+      : '<div style="font-size:20px;font-weight:800;">Pick a litter box schedule</div><div style="font-size:12px;opacity:.85;margin-top:3px;">No yard service is chosen, so the litter box exchange is the whole quote.</div>';
+    return;
+  }
   if (r.manual){
     // More than one thing lands here - Illinois and 5+ dogs - so the panel
     // has to name the right one, and must not offer a "for reference" price
@@ -3799,6 +3826,7 @@ function pqCalc(){
       : '$' + CLPPS_PRICING.onetime + ' covers the first ' + CLPPS_PRICING.onetimeMinutes + ' minutes');
     lines.push('Any number of dogs, no ZIP tier');
     if (r.deoAmt) lines.push('+ $' + r.deoAmt + ' deodorize');
+    if (r.litter && !r.litter.manual) lines.push('&#128049; Litter boxes are billed on their own: <strong>about $' + r.litter.monthly + '/mo</strong> (' + litLine(r.litter) + ')');
   } else {
     if (r.freq === 'twiceweekly'){
       var wkPrice = clppsRound(r.base * r.mult);
@@ -3814,6 +3842,7 @@ function pqCalc(){
                  ' &rarr; <strong>$' + r.service + '</strong>');
     }
     if (r.deoMo) lines.push('+ $' + r.deoMo + '/mo deodorize (' + r.treatments + ' &times; $' + CLPPS_PRICING.deodorize + ')');
+    if (r.litterMo) lines.push('&#128049; + $' + r.litterMo + '/mo litter boxes (' + litLine(r.litter) + '). Yard alone <strong>$' + r.yardMo + '/mo</strong>');
     if (r.deoLater) lines.push('Deodorize: <strong>season is OFF</strong> &mdash; added at $' + CLPPS_PRICING.deodorize + ' a treatment when it reopens, not in this price');
     lines.push(r.initial ? 'First invoice <strong>$' + r.first + '</strong> (includes $' + CLPPS_PRICING.initialClean + ' initial clean)' : 'Initial clean <strong>waived</strong> &mdash; first invoice $' + r.first);
   }
@@ -3831,14 +3860,19 @@ function pqSubmit(kind){
   var r = pqQuote();
   var custom = String((document.getElementById('pq-custom') || {}).value || '').trim();
   var price, manual = 'no';
+  if (r.catOnly && !r.litter){ toast('Pick a litter box schedule first'); return; }
+  var lit = r.litter && !r.litter.manual ? r.litter : null;
   if (r.manual){ price = custom || 'custom, to be quoted'; manual = custom ? 'no' : 'YES'; }
-  else price = '$' + r.total + (r.per ? '/mo' : ' one-time');
-  var PQ_SVC = { twiceweekly:'twice a week', weekly:'weekly', biweekly:'every other week', onetime:'one-time' };
+  else if (r.catOnly) price = '$' + r.total + '/mo (' + lit.text + ')';
+  // the price names the litter boxes, so the yard-price check can take them back out
+  else price = '$' + r.total + (r.per ? '/mo' : ' one-time') + (lit ? (r.per ? ' (includes ' : ', plus ') + lit.text + (r.per ? ')' : '') : '');
+  var PQ_SVC = { twiceweekly:'twice a week', weekly:'weekly', biweekly:'every other week', onetime:'one-time', none:'litter box' };
   var svc = PQ_SVC[pq.freq];
   var deoTxt = pq.deo === 'none' ? 'no' : (deoSeason() !== 'on' ? 'WANTS IT WHEN THE SEASON REOPENS: ' : '') +
                (pq.deo === 'every' ? 'every visit ($15/treatment)' : 'every other visit ($15/treatment)');
   var src = document.getElementById('pq-src').value;
-  var tierNote = pq.freq === 'onetime'
+  var tierNote = r.catOnly ? 'Phone quote \u00b7 litter boxes only'
+    : pq.freq === 'onetime'
     ? 'Phone quote \u00b7 ' + r.minutes + ' min on site'
     : 'Phone quote \u00b7 ' + r.tier + ' ZIP tier (\u00d7' + r.mult.toFixed(2) + ')';
   var lead = {
@@ -3850,16 +3884,16 @@ function pqSubmit(kind){
     address: document.getElementById('pq-addr').value.trim(),
     zip: zip,
     service: svc,
-    dogs: pq.dogs === '5' ? '5+' : pq.dogs,
-    yard: 'up to 1/4 acre',
-    deodorize: deoTxt,
+    dogs: r.catOnly ? '' : (pq.dogs === '5' ? '5+' : pq.dogs),
+    yard: r.catOnly ? '' : 'up to 1/4 acre',
+    deodorize: r.catOnly ? 'no' : deoTxt,
     hero: 'no',
     price: price,
     manual: manual,
     honored: new Date(Date.now() + 183 * 86400000).toDateString(),
     notes: document.getElementById('pq-notes').value.trim(),
     status: 'new',
-    crmnotes: (src ? '[SRC:' + src + '] ' : '') + (pq.ic === 'w' && pq.freq !== 'onetime' ? '[IC:w] ' : '') + tierNote
+    crmnotes: (src ? '[SRC:' + src + '] ' : '') + (pq.ic === 'w' && pq.freq !== 'onetime' && !r.catOnly ? '[IC:w] ' : '') + (pq.lb !== 'none' ? '[LB:' + pq.pans + '@' + pq.lb + (pq.lbb === 'b' ? '@b' : '') + '] ' : '') + tierNote
   };
   markSeen(SEEN_L, lead.id);
   leads.unshift(lead);
