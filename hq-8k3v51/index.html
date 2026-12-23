@@ -987,7 +987,7 @@ function numbersOpen(){
    that was already live looked as if it had not worked. BUILD is stamped
    into this file and into version.json by tools/stamp-assets.py; when the
    two differ, a bar across the top offers the reload. */
-var BUILD = 'c84556fe';
+var BUILD = 'a9d97e0f';
 function checkBuild(){
   try {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; })
@@ -4575,6 +4575,20 @@ var EMAIL_DESIGNS = [
     boxTitle: 'How it works',
     rows: '\ud83d\udd17 | Share your personal link | It is right below, and it is yours alone. Text it, email it, or post it in the neighborhood group.\n\ud83c\udfe1 | They get a clean start | Their $40 initial clean is free, plus 10% off their first 3 months.\n\ud83d\udcb8 | You save 10% too | 10% off your bill for 3 months, for each one who starts service.\n\ud83d\udd90\ufe0f | Stack it up to five | Five friends, family or neighbors at once is 50% off your bill.',
     close: 'Thank you for trusting us with your yard. We would love to take care of the people you care about, too.' },
+  /* Litter box exchange, announced to the customers we already have
+     (23 Dec 2026). Prices are the price list's; nothing about what anyone
+     else charges. */
+  { key: 'litter26', name: '&#128049; New: litter box exchange', hero: 'litter-2026.gif', heroAlt: 'New from CL Professional Pet Services: Litter Box Exchange, from $20 a week. Clean box in, used box out, nobody comes inside.',
+    accent: '#0F6E56', soft: '#F1FAF5', line: '#C9E8D8',
+    groups: ['active'],
+    cta: { label: 'See how it works', url: 'https://clpropetservices.com/litter-box-exchange/?utm_source=email&utm_campaign=litter26' },
+    why: 'You are getting this because you are a customer of ours.',
+    subject: '{first}, new: we swap your cat\u2019s litter box too',
+    head: 'Have cats, {first}? We do litter boxes now',
+    intro: 'You already trust us with the yard. Starting now, we can take the litter box off your list too. On your service day we leave clean, lined litter boxes filled with fresh litter on your porch and take the used ones away. Nobody comes inside.',
+    boxTitle: 'How litter box exchange works',
+    rows: '\ud83d\udc31 | A fresh litter box on a schedule | Weekly or every other week, whatever your yard schedule is.\n\ud83d\udce6 | We bring everything | The litter boxes, the liners and the litter are ours. You get two sets, kept for your home only.\n\ud83d\udeaa | Swapped on your porch | Set the used boxes out. We leave clean ones and send you a photo.\n\ud83d\udcb5 | From $20 a visit | $10 for each extra box. No setup fee, no contract, and it goes on the same bill.',
+    close: 'No cats? Pass this along to a friend who has them. They do not need yard service to sign up.' },
   /* The Cyber Monday flyer. The picture is Jesse's own; the button and the
      picture both go to the sign-up page, tagged so the tracker knows the
      email brought them. */

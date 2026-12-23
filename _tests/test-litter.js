@@ -73,6 +73,7 @@ ok('the page is built to be found: title, description, one h1, canonical, servic
     const lead = posts.find(l => l && l.type === 'ENQUIRY'), mail = mails.find(m => /LITTER BOX EXCHANGE REQUEST/.test(m._subject));
     ok('a cats-only sign-up lands as a lead: the marker, the price, no yard service', lead && lead.service === 'litter box' && /\[QA:w\] \[LB:2@biweekly@b\] /.test(lead.crmnotes) && /^\$87\/mo \(litter box exchange, 2 boxes every other week, name-brand litter/.test(lead.price) && /no yard service asked for\)\. Tidy Cats please/.test(lead.notes) && lead.name === 'Cat Only Cora', lead && JSON.stringify(lead).slice(0, 400));
     ok('the office gets the email, reply goes to the customer, and the page says thank you', mail && mail._replyto === 'cora@gmail.com' && mail.Schedule === 'every other week' && /YES \(\+\$5 a visit\)/.test(mail.Name_Brand_Litter) && await p.isVisible('#lb-done') && !(await p.isVisible('#lb-form')));
+    if (process.env.SHOT2){ await p.goto(ORIGIN + '/litter-box-exchange/'); await p.waitForTimeout(500); await p.screenshot({ path: process.env.SHOT2, fullPage: true }); }
     ok('nothing threw on the page', errs.length === 0, errs.join(' | '));
     await p.close();
   }
@@ -102,6 +103,10 @@ ok('the page is built to be found: title, description, one h1, canonical, servic
     await p.click('#card-T3 .lb-row button:has-text("change")'); await p.waitForTimeout(150);
     await p.selectOption('#lb-p-T3', '0'); await p.click('#card-T3 .lb-row button:has-text("Save")'); await p.waitForTimeout(300);
     ok('and take it off again', ups.length === 2 && !/\[LB:/.test(ups[1].notes) && !/Litter box exchange:/.test(await p.textContent('#card-T3')));
+    await p.evaluate(() => { officeMail = true; officeFrom = 'info@clpropetservices.com'; renderDesign(); designPick('litter26'); }); await p.waitForTimeout(300);
+    const src = await p.getAttribute('#de-preview', 'srcdoc'), gif = fs.readFileSync(path.join(ROOT, 'email', 'litter-2026.gif'));
+    ok('there is an email to tell current customers: a moving header, the price from the list, a button to the page, nothing about other companies', gif.slice(0, 6).toString() === 'GIF89a' && gif.includes(Buffer.from('NETSCAPE2.0')) && gif.length < 600000 && /<img src="\/email\/litter-2026\.gif"/.test(src) && /We do litter boxes now/.test(src) && /From \$20 a visit/.test(src) && /\$10 for each extra box/.test(src) && /clpropetservices\.com\/litter-box-exchange\/\?utm_source=email&amp;utm_campaign=litter26/.test(src) && />See how it works</.test(src) && src.length < 14000 && !/compan(y|ies) charge/i.test(src));
+    if (process.env.SHOT){ const q = await b.newPage({ viewport:{ width:640, height:900 } }); await q.setContent(src.replace(/\/email\//g, ORIGIN + '/email/')); await q.waitForTimeout(500); await q.screenshot({ path: process.env.SHOT, fullPage: true }); await q.close(); }
     ok('the supplies list counts cat litter and box liners', await p.evaluate(() => SUPPLIES.some(s => s.k === 'litter' && s.low === 4) && SUPPLIES.some(s => s.k === 'liners')));
     ok('nothing threw in the tracker', errs.length === 0, errs.join(' | '));
     await p.close();
