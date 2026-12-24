@@ -729,6 +729,10 @@ function doPost(e) {
     var me = can_(body.key, 'activity'); if (!me) return json_({ok:false, error:'bad pin'});
     return json_(activity_(body));
   }
+  if (body.action === 'sgsubs') {
+    var meB = can_(body.key, 'sgsubs'); if (!meB || meB.role !== 'owner') return json_({ok:false, error:'bad pin'});
+    try { return json_(sgSubsRecent_()); } catch (eB) { return json_({ok:false, error:String(eB && eB.message || eB).slice(0, 200)}); }
+  }
   if (body.action === 'sgshape') {
     var meS = can_(body.key, 'sgshape'); if (!meS || meS.role !== 'owner') return json_({ok:false, error:'bad pin'});
     try { return json_(sgShape_()); } catch (eS) { return json_({ok:false, error:String(eS && eS.message || eS).slice(0, 200)}); }
@@ -1004,6 +1008,24 @@ function sgStartDate_(oldCd, sub) {
   var ok = function(d) { d = String(d || '').slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : ''; };
   var c = [ok(oldCd), ok(sub && sub.anyStart), ok(sub && sub.start)].filter(Boolean).sort();
   return c[0] || '';
+}
+/* For the owner, to answer "why does Sweep&Go say they started today?": every
+   customer who has a subscription that started in the last few days, with
+   ALL of that customer's subscriptions side by side (status, dates, plan,
+   price) and whatever date fields Sweep&Go keeps on the record. One request
+   to Sweep&Go's subscriptions list; nothing is written. */
+function sgSubsRecent_() {
+  var subs = sgAll_('/api/v2/subscriptions', 'subscriptions');
+  var cut = new Date(Date.now() - 4 * 86400000).toISOString().slice(0, 10), by = {};
+  subs.forEach(function(x) { var k = String(x.client_email || '').trim().toLowerCase() || 'n:' + sgNorm_(x.client_name); (by[k] = by[k] || []).push(x); });
+  var dateKeys = {}; subs.slice(0, 40).forEach(function(x) { Object.keys(x).forEach(function(k) { if (/date|_at$|created|updated|period|start|end/i.test(k)) dateKeys[k] = 1; }); });
+  var out = [];
+  Object.keys(by).forEach(function(k) {
+    if (!by[k].some(function(x) { return String(x.start_date || '').slice(0, 10) >= cut; })) return;
+    out.push({ name: String(by[k][0].client_name || ''), subs: by[k].map(function(x) { var o = { status: x.status, plan: x.frequency || x.service_plan, price: x.price, name: x.name };
+      Object.keys(dateKeys).forEach(function(d) { if (x[d] != null && x[d] !== '') o[d] = String(x[d]).slice(0, 19); }); return o; }) });
+  });
+  return { ok:true, total: subs.length, since: cut, dateFields: Object.keys(dateKeys), customers: out.slice(0, 60) };
 }
 function sgSetMarkers_(notes, set) {
   var s = String(notes || '');
@@ -2882,7 +2904,7 @@ function ownerReport() {
    the whitelist off, lifts every ban and ends a lockdown.
    ====================================================================== */
 var SEC_BAIT = { admin:1, 'export':1, exportall:1, backup:1, dump:1, download:1, config:1, settings:1, debug:1, keys:1, passwords:1, tokens:1, getusers:1, sql:1, shell:1 };
-var SEC_OWNER_ONLY = { users:1, activity:1, billingcsv:1, pricemove:1, sgshape:1, security:1 };
+var SEC_OWNER_ONLY = { users:1, activity:1, billingcsv:1, pricemove:1, sgshape:1, sgsubs:1, security:1 };
 function secState_() { var s = {}; try { s = JSON.parse(PropertiesService.getScriptProperties().getProperty('SEC') || '{}') || {}; } catch (e) {} if (!s.dev) s.dev = {}; return s; }
 function secSave_(s) {
   // the list cannot grow without end: the oldest never-approved, never-banned devices go first
