@@ -299,6 +299,7 @@
       <button class="copybtn" onclick="toggleWait()" id="waitBtn">&#128205; Out of area</button>
       <button class="copybtn" onclick="toggleQR()" id="qrBtn">&#128241; Sign scans</button>
       <button class="copybtn" onclick="openTerritory()">&#128506;&#65039; Territory</button>
+      <a class="copybtn" id="brandBtn" href="/brand/" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center;">&#127912; Logo &amp; brand files</a>
       <button class="copybtn owner-only" onclick="toggleTeam()" id="teamBtn">&#128101; Team</button>
       <button class="copybtn owner-only" onclick="toggleCustReview()" id="crBtn">&#128203; Customer review</button>
       <button class="copybtn owner-only" onclick="toggleComp()" id="compBtn">&#128373;&#65039; Competitors</button>
@@ -1026,7 +1027,7 @@ function numbersOpen(){
    that was already live looked as if it had not worked. BUILD is stamped
    into this file and into version.json by tools/stamp-assets.py; when the
    two differ, a bar across the top offers the reload. */
-var BUILD = '9e18c7aa';
+var BUILD = '3a9c4257';
 function checkBuild(){
   try {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; })
