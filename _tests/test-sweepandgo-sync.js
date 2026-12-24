@@ -40,6 +40,11 @@ function fakeSpreadsheet(leadRows){
 
 /* ---- what Sweep&Go answers, per the docs ---- */
 const client = (o) => Object.assign({ client:'rcl_X', status:'active', type:'employee_portal', email:'', first_name:'', last_name:'', address:'', zip_code:'', home_phone:null, cell_phone:'', marketing_allowed:1, subscription_names:'2d-1xW', one_time_client:false, tracking_field:'', service_days:'Thursday', assigned_to:'Jesse Duncan', cleanup_frequency:'once_a_week' }, o);
+{ // a start date never moves later (24 Dec 2026: seventeen old customers came back as "started today")
+  const f = new Function(gs + '\nreturn sgStartDate_;')();
+  ok('a replaced subscription does not make an old customer new: the start stays the earliest date known', f('2026-10-01', { start: '2026-12-24', anyStart: '2026-12-24' }) === '2026-10-01' && f('2026-12-24', { start: '2026-12-24', anyStart: '2025-05-01' }) === '2025-05-01' && f('', { start: '2026-12-24', anyStart: '2026-06-01' }) === '2026-06-01');
+  ok('a new customer gets the subscription\'s start; no subscription keeps what the card had; nothing known is blank', f('', { start: '2026-12-24', anyStart: '' }) === '2026-12-24' && f('2026-03-03', null) === '2026-03-03' && f('', null) === '' && f('junk', { start: 'soon' }) === '');
+}
 const sub = (o) => Object.assign({ status:'active', category:'cleanup', billing_interval:'monthly', start_date:'2026-06-01', end_date:null, current_period_end:null, canceled_at:null, client_name:'', client_email:'', client_address:'', name:null, price:85, pricing_plan:'Regular Plan', service_plan:'1d-1xW', frequency:'once_a_week', number_of_dogs:'1', zip_code:'63376', termination_reason:null, termination_comment:null, pause_start_date:null, pause_end_date:null }, o);
 const API = {
   '/api/v2/welcome': { message: 'hi' },

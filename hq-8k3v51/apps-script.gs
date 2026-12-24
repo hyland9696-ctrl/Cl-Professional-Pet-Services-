@@ -993,6 +993,18 @@ function sgDayKeys_(days) {
 var SG_REASONS = { price: 'price', cost: 'price', expensive: 'price', moved: 'moved', moving: 'moved', relocat: 'moved', dog: 'nodog', pet: 'nodog', passed: 'nodog', service: 'service', quality: 'service', unhappy: 'service', pay: 'nonpay', nonpay: 'nonpay', season: 'season', winter: 'season', self: 'diy', myself: 'diy', themselves: 'diy' };
 function sgReason_(t) { var x = String(t || '').toLowerCase(); for (var k in SG_REASONS) if (x.indexOf(k) >= 0) return SG_REASONS[k]; return x ? 'other' : ''; }
 /* Replace the markers Sweep&Go owns in a notes string, keep everything else. */
+/* The day a customer started. Sweep&Go gives a subscription a new start date
+   whenever it is replaced (a new price, a new plan, a new day), and on 24 Dec
+   2026 seventeen long-standing customers came back from a sync as "started
+   today": the bonus tally counted them as new sign-ups and their tenure was
+   gone. A start date never moves later: it is the earliest of the date
+   already on the card, the earliest subscription Sweep&Go still has for
+   them, and the current one. */
+function sgStartDate_(oldCd, sub) {
+  var ok = function(d) { d = String(d || '').slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : ''; };
+  var c = [ok(oldCd), ok(sub && sub.anyStart), ok(sub && sub.start)].filter(Boolean).sort();
+  return c[0] || '';
+}
 function sgSetMarkers_(notes, set) {
   var s = String(notes || '');
   Object.keys(set).forEach(function(k) {
@@ -1100,7 +1112,8 @@ function sgSync(dry) {
       var total = sub ? Math.round(monthly + deo) : 0;
       var price = total ? '$' + total + '/mo' + (deo ? ' (includes $' + Math.round(deo) + ' deodorize)' : '') : '';
       var offSchedule = c.off_schedule === true || c.off_schedule === 1 || c.off_schedule === '1';
-      var set = { DAY: sgDayKeys_(c.service_days), CD: (sub && (sub.start || sub.anyStart)) || '', SGID: String(c.client || ''), PZ: (sub && sub.paused && sub.pause) ? sub.pause : '',
+      var oldCd = latest[id] && latest[id].row >= 0 ? (String(data[latest[id].row][HEADERS.indexOf('crmnotes')] || '').match(/\[CD:(\d{4}-\d{2}-\d{2})\]/) || [])[1] || '' : '';
+      var set = { DAY: sgDayKeys_(c.service_days), CD: sgStartDate_(oldCd, sub), SGID: String(c.client || ''), PZ: (sub && sub.paused && sub.pause) ? sub.pause : '',
                   OS: active && offSchedule ? '1' : '',                                                   // Sweep&Go's own "off schedule" flag
                   SS: active && (!sub || !sub.active || noSub[c.client]) ? 'none' : '' };                  // active client, no live subscription
       // a quoted price still waiting to be set in Sweep&Go: clear the reminder once their price matches
