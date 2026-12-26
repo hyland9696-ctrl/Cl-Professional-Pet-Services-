@@ -1027,7 +1027,7 @@ function numbersOpen(){
    that was already live looked as if it had not worked. BUILD is stamped
    into this file and into version.json by tools/stamp-assets.py; when the
    two differ, a bar across the top offers the reload. */
-var BUILD = '3a9c4257';
+var BUILD = '05d8298f';
 function checkBuild(){
   try {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; })
@@ -5660,7 +5660,11 @@ function billedRow(l){
     '<option value=""' + (be ? '' : ' selected') + '>in Sweep&amp;Go, their own</option><option value="by"' + (be && be.how === 'by' ? ' selected' : '') + '>' + (be && be.how === 'by' ? 'paid by ' + esc(be.name) : 'paid by another customer\u2026') + '</option><option value="qbo"' + (be && be.how === 'qbo' ? ' selected' : '') + '>in QuickBooks</option></select>' +
     (be ? '<span style="color:#9aa5a0;">no statements or late fees from here; visits alone decide if they have gone quiet</span>' : '') + '</div>';
 }
-function recentVisits(l){ if (!jobsData || !jobsData.byClient) return null; var ks = namesOf(l), hit = Object.keys(jobsData.byClient).filter(function(n){ return ks.indexOf(sgNormJs(n)) >= 0; })[0]; return hit ? jobsData.byClient[hit].n : 0; }
+/* null = the visits report has not arrived, or came back with nobody in it (it is
+   rewritten during a sync, and a phone that asked mid-rewrite got an empty one:
+   on 25 Dec 2026 that turned 8 serviced customers into "to check" and the active
+   count into 105 when it was 113). Unknown is not the same as no visits. */
+function recentVisits(l){ if (!jobsData || !jobsData.byClient || !Object.keys(jobsData.byClient).length) return null; var ks = namesOf(l), hit = Object.keys(jobsData.byClient).filter(function(n){ return ks.indexOf(sgNormJs(n)) >= 0; })[0]; return hit ? jobsData.byClient[hit].n : 0; }
 function recentJobs(l){ if (!jobsData || !jobsData.recent) return null; var ks = namesOf(l), hit = Object.keys(jobsData.recent).filter(function(n){ return ks.indexOf(sgNormJs(n)) >= 0; })[0]; return hit ? jobsData.recent[hit] : []; }
 /* Sweep&Go's off_schedule field is the customer's "off schedule" text
    notification opt-in (it sits beside on_the_way and completed in the API),
@@ -5680,7 +5684,7 @@ function checkInfo(l){
   if (be && be.how === 'qbo'){ if (!jobsData || !jobsData.byClient) return null; return recentVisits(l) ? null : { why: 'billed in QuickBooks, and no visit in the jobs report', last: '', flag: true, group: 'check' }; }
   var last = lastMoney(l);
   if (last && now - new Date(last + 'T12:00:00').getTime() < DORMANT_DAYS * 86400000) return null;
-  var v = recentVisits(l); if (v) return null;
+  var v = recentVisits(l); if (v || v === null) return null;   // visited, or the visits are not known yet: not flagged on a guess
   return { why: last ? 'nothing billed since ' + last : 'never billed', last: last || '', days: last ? Math.round((now - new Date(last + 'T12:00:00').getTime()) / 86400000) : null, visits: v, group: 'check' };
 }
 /* dormant = out of the money and the active count; checkList = everyone on the card, the paying-but-flagged included */
@@ -6074,7 +6078,7 @@ function loadJobs(force){
   if (!force){ try { var c = JSON.parse(localStorage.getItem('clpps_jobs') || 'null'); if (c && c.at && Date.now() - c.at < 3600000){ jobsData = c.data; renderJobs(); empRefresh(); settleRedraw(); return; } } catch (e) {} }
   fetch(CRM_ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action: 'jobs', key: KEY }) })
     .then(function(r){ return r.json(); })
-    .then(function(d){ if (d && d.ok && (d.byDate || d.empty)){ jobsData = d; try { localStorage.setItem('clpps_jobs', JSON.stringify({ at: Date.now(), data: d })); } catch (e) {} renderJobs(); renderRisk(); renderDormant(); renderUpsell(); renderGlance(); renderSchedule(); renderFoldSums(); if (ownerOpen) renderOwner(); empRefresh(); settleRedraw(); } })
+    .then(function(d){ if (d && d.ok && (d.byDate || d.empty)){ jobsData = d; try { if (d.byClient && Object.keys(d.byClient).length) localStorage.setItem('clpps_jobs', JSON.stringify({ at: Date.now(), data: d })); else localStorage.removeItem('clpps_jobs'); } catch (e) {}   /* an empty report is never kept: the next load asks again */ renderJobs(); renderRisk(); renderDormant(); renderUpsell(); renderGlance(); renderSchedule(); renderFoldSums(); if (ownerOpen) renderOwner(); empRefresh(); settleRedraw(); } })
     .catch(function(){});
 }
 function sgRoutesByDate(){ var c = config.sg_routes; if (!c) return {}; try { return JSON.parse(c.value) || {}; } catch (e) { return {}; } }
