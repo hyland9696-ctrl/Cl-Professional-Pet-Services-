@@ -29,8 +29,12 @@ var CLPPS_PRICING = {
   twiceWeeklyFactor: 1.80,   // weekly x2, less the 10% multi-visit discount
   minRecurring: 72,     // the cheapest price anywhere; nothing should reach it now, but it holds the line
   roundTwiceWeekly: true,    // false = keep the exact cents (e.g. $163.80)
-  onetime: 75,          // first 30 minutes, any dog count, no ZIP multiplier
-  onetimeMinutes: 30,   // what the $75 covers
+  onetime: 75,          // first 30 minutes, any dog count, no ZIP multiplier. Reset below from onetimeSteps: read it, never set it here
+  /* Jesse, 26 Dec 2026: "For 2027 … one time clean ups will now start at $100
+     for residential … make it start on Monday … yes $20 for each extra 15."
+     Each step takes over on its date (Central time). Add a line to move it. */
+  onetimeSteps: [ { from: '2026-12-28', price: 100 } ],
+  onetimeMinutes: 30,   // what the starting price covers
   onetimeBlock: 15,     // each additional block, in minutes
   onetimeBlockPrice: 20,
   initialClean: 40,     // one-time, first invoice, recurring customers only
@@ -65,6 +69,18 @@ var CLPPS_PRICING = {
      answer when the website cannot reach the tracker's backend. */
   deoSeasonDefault: 'off',
   maxDogs: 4,           // 5+ is a custom quote
+  /* COMMERCIAL: pet waste station service. Starting prices approved by
+     ownership on 15 Dec 2026 and published on the site at Jesse's say-so
+     (26 Dec). Per station, per visit; a month is 4.33 weekly visits or 2.17
+     every-other-week visits. Common-area cleanup and station installation
+     are quoted by hand after walking the property. */
+  commercial: {
+    station: { weekly: 12, biweekly: 20 },   // per station, per visit
+    visits:  { weekly: 4.33, biweekly: 2.17 },
+    minVisit: 60,        // a small property still pays for the stop
+    bagRoll: 8,          // a roll of 200 bags, when we supply them
+    bagsPerRoll: 200
+  },
   /* Every price decision, dated, so the tracker can compare the quotes
      before and after it. Add a line here whenever a price or a tier moves;
      nothing else needs touching. */
@@ -76,6 +92,8 @@ var CLPPS_PRICING = {
     { date: '2026-10-13', what: 'Franklin County towns moved to Value' },
     { date: '2026-10-21', what: 'Illinois priced off the table; 128 ZIPs placed in tiers' },
     { date: '2026-10-21', what: 'Lincoln County moved onto the income data (Troy to Standard)' },
+    { date: '2026-12-28', what: 'One-time cleanups start at $100 (was $75); still $20 per extra 15 minutes' },
+    { date: '2026-12-26', what: 'Commercial station service published: $12 a station weekly, $20 every other week, $60 a visit minimum' },
     { date: '2026-12-23', what: 'Litter box exchange added: $20 a visit weekly, $25 every other week, $10 each extra pan' },
     { date: '2026-11-09', what: 'Every other week back under weekly: base × tier × 0.82 (the 2-8 Sep prices), from weekly + $10' }
   ],
@@ -307,6 +325,39 @@ var CLPPS_PRICING = {
      here and those leads say "we'll email you a price" again. */
   manualPrefixes: []
 };
+
+/* Today in Central time, as yyyy-mm-dd. A test (or the page builder) can pin
+   it with CLPPS_TODAY. */
+function clppsToday(){
+  try { if (typeof CLPPS_TODAY === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(CLPPS_TODAY)) return CLPPS_TODAY; } catch (e) {}
+  try { return new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' }); } catch (e) {}
+  return new Date().toISOString().slice(0, 10);
+}
+/* What a one-time cleanup starts at on a given day. */
+function clppsOnetimeBase(day){
+  var p = CLPPS_PRICING.onetimeWas, d = day || clppsToday();
+  (CLPPS_PRICING.onetimeSteps || []).forEach(function(st){ if (d >= st.from) p = st.price; });
+  return p;
+}
+CLPPS_PRICING.onetimeWas = CLPPS_PRICING.onetime;
+CLPPS_PRICING.onetime = clppsOnetimeBase();
+
+/* Commercial station service. opts: { stations, freq: 'weekly'|'biweekly',
+   rolls: rolls of bags a month we supply (0 = the property supplies its own) }.
+   Returns null with no stations. The visit minimum applies to the service,
+   before bags. */
+function clppsStations(opts){
+  var C = CLPPS_PRICING.commercial, n = parseInt(opts && opts.stations, 10) || 0;
+  if (!C || n < 1) return null;
+  var freq = opts.freq === 'biweekly' ? 'biweekly' : 'weekly', each = C.station[freq], visits = C.visits[freq];
+  var raw = n * each, perVisit = Math.max(raw, C.minVisit), rolls = Math.max(0, parseFloat(opts.rolls) || 0);
+  var service = Math.round(perVisit * visits), bags = Math.round(rolls * C.bagRoll);
+  return { stations: n, freq: freq, each: each, perVisit: perVisit, minimum: raw < C.minVisit, visits: visits,
+           service: service, rolls: rolls, bags: bags, monthly: service + bags,
+           text: n + (n === 1 ? ' station' : ' stations') + ' serviced ' + (freq === 'biweekly' ? 'every other week' : 'weekly') + ': $' + perVisit + ' a visit' +
+                 (raw < C.minVisit ? ' (the $' + C.minVisit + ' visit minimum)' : ' ($' + each + ' a station)') + ', about $' + service + '/mo' +
+                 (bags ? ', plus $' + bags + '/mo for bags' : '') };
+}
 
 /* An unlisted ZIP inside the service area prices as Value. That is a
    deliberate floor, NOT a judgement that the area is cheap - Ladue and

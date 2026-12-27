@@ -2519,7 +2519,7 @@ var CAMPAIGNS = {
   fall:    { date: '10-01', name: 'Fall leaves', who: 'quotes', subject: '{first}, your yard price is still good \u2014 and the leaves are coming',
              body: 'Hi {first},\n\nIt\u2019s Jesse with CL Professional Pet Services. You asked us for a price a while back and I wanted to check in before the yard disappears under the leaves.\n\nYour price of {price} for {plan} still stands, and there is no contract \u2014 month to month, cancel any time.\n\nIf you\u2019d like us to take the yard off your plate this season, just reply or text me at (636) 375-4342.' },
   holiday: { date: '12-01', name: 'Holiday deep clean', who: 'quotes-and-former', subject: '{first}, a clean yard before the guests arrive',
-             body: 'Hi {first},\n\nIt\u2019s Jesse with CL Professional Pet Services. If family is coming for the holidays, we can do a one-time deep clean of the yard the week before \u2014 $75 covers the first half hour, and we haul everything away.\n\nReply here or text (636) 375-4342 with the week you want, and consider it done.' }
+             body: 'Hi {first},\n\nIt\u2019s Jesse with CL Professional Pet Services. If family is coming for the holidays, we can do a one-time deep clean of the yard the week before \u2014 $100 covers the first half hour, and we haul everything away.\n\nReply here or text (636) 375-4342 with the week you want, and consider it done.' }
 };
 function campaignsDue() {
   var cfg = {}; try { cfg = JSON.parse(cfg_('campaigns') || '{}') || {}; } catch (e) {}

@@ -12,7 +12,7 @@ ok('every other week: $25 the first box, $10 each extra; about $54 and $76 a mon
 ok('name-brand litter is $5 more a visit; the missed put-out charge is $10; no boxes is nothing; too many is a custom quote', lit(1, 'weekly', true).perVisit === 25 && P.CLPPS_PRICING.litter.missed === 10 && lit(0, 'weekly') === null && lit(7, 'weekly').manual === true);
 const yard = P.clppsQuote({ zip: '63376', dogs: 1, freq: 'biweekly' }), both = P.clppsQuote({ zip: '63376', dogs: 1, freq: 'biweekly', pans: 2, panFreq: 'weekly' });
 ok('on a yard quote it is added to the month, on its own schedule, and the quote says so; a quote without it is unchanged', both.total === yard.total + 130 && both.yardMo === yard.total && /includes litter box exchange, 2 boxes weekly: \$30 a visit, about \$130\/mo/.test(both.agree) && !/litter/.test(yard.agree) && yard.litterMo === 0);
-ok('a one-time cleanup never has it inside the total', P.clppsQuote({ zip: '63376', dogs: 1, freq: 'onetime', pans: 1, panFreq: 'weekly' }).total === 75);
+ok('a one-time cleanup never has it inside the total', P.clppsQuote({ zip: '63376', dogs: 1, freq: 'onetime', pans: 1, panFreq: 'weekly' }).total === P.CLPPS_PRICING.onetime);
 const gs = fs.readFileSync(path.join(ROOT, 'hq-8k3v51', 'apps-script.gs'), 'utf8');
 ok('the script keeps the litter box marker from the public form, lets the tech see it, and counts litter and liners', /PUBLIC_MARKERS = \{[^}]*LB:1/.test(gs) && /TECH_MARKERS = [^;]*\|LB\)/.test(gs) && /k: 'litter'/.test(gs) && /k: 'liners'/.test(gs));
 const home = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), page = fs.readFileSync(path.join(ROOT, 'litter-box-exchange', 'index.html'), 'utf8');

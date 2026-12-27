@@ -175,7 +175,8 @@ AREAS_START, AREAS_END = '<!-- areas:start -->', '<!-- areas:end -->'
 SCHEMA_START, SCHEMA_END = '<!-- schema:start -->', '<!-- schema:end -->'
 
 # Pages that are not cities but belong in the sitemap and the footer.
-EXTRA_PAGES = [('service-areas', 'Service areas'), ('commercial', 'Commercial & HOA'), ('litter-box-exchange', 'Litter box exchange')]
+EXTRA_PAGES = [('service-areas', 'Service areas'), ('commercial', 'Commercial & HOA'), ('litter-box-exchange', 'Litter box exchange'),
+               ('hoa-pet-waste-removal', 'HOA pet waste removal'), ('apartment-pet-waste-removal', 'Apartment pet waste removal'), ('pet-waste-station-service', 'Pet waste station service')]
 
 
 def engine_prices():
@@ -183,7 +184,7 @@ def engine_prices():
     Shelled out to node because the price list is JavaScript on purpose - it
     is the one file the website quotes from."""
     import json, subprocess
-    js = ("global.window=global;" + (ROOT / 'pricing.js').read_text() +
+    js = ("global.window=global;global.CLPPS_TODAY='9999-12-31';" + (ROOT / 'pricing.js').read_text() +
           ";const q=f=>clppsQuote({zip:'63376',dogs:1,freq:f}).service;"
           "console.log(JSON.stringify({weekly:q('weekly'),biweekly:q('biweekly'),twice:q('twiceweekly'),"
           "onetime:CLPPS_PRICING.onetime,deo:CLPPS_PRICING.deodorize,litter:CLPPS_PRICING.litter.weekly.first}))")
@@ -493,7 +494,7 @@ def engine_manual_prefixes():
 
 def hub_page():
     import json, subprocess
-    js = ("global.window=global;" + (ROOT / 'pricing.js').read_text() +
+    js = ("global.window=global;global.CLPPS_TODAY='9999-12-31';" + (ROOT / 'pricing.js').read_text() +
           ";const P=CLPPS_PRICING,il=z=>P.manualPrefixes.indexOf(z.slice(0,3))>=0;const by={};"
           "Object.keys(P.zips).sort().forEach(z=>{const k=il(z)?'Illinois':P.zips[z];(by[k]=by[k]||[]).push(z);});"
           "console.log(JSON.stringify(by))")
@@ -527,30 +528,159 @@ def hub_page():
     return html.replace('.foot{', '.zips{line-height:2.2;}\n.zips code{background:#f2f7f4;border:1px solid #e4efe9;border-radius:6px;padding:3px 7px;font-size:13px;margin-right:4px;white-space:nowrap;}\n.rev p a{text-decoration:none;}\n.foot{', 1)
 
 
+def commercial_prices():
+    """Station service prices from pricing.js, so the commercial pages can never
+    say something the price list does not."""
+    import json, subprocess
+    js = ("global.window=global;global.CLPPS_TODAY='9999-12-31';" + (ROOT / 'pricing.js').read_text() +
+          ";const C=CLPPS_PRICING.commercial,x=(n,f)=>clppsStations({stations:n,freq:f});"
+          "console.log(JSON.stringify({weekly:C.station.weekly,biweekly:C.station.biweekly,min:C.minVisit,roll:C.bagRoll,per:C.bagsPerRoll,"
+          "ex6w:x(6,'weekly'),ex4b:x(4,'biweekly'),ex10w:x(10,'weekly')}))")
+    return json.loads(subprocess.run(['node', '-e', js], capture_output=True, text=True, check=True).stdout)
+
+
+COMMERCIAL_CSS = ('<style>table.cp{width:100%;min-width:460px;border-collapse:collapse;font-size:15px;}'
+                  'table.cp th{background:#0F6E56;color:#fff;text-align:left;padding:10px 12px;font-size:13.5px;}'
+                  'table.cp td{padding:11px 12px;border-bottom:1px solid #e8efec;}table.cp td b{color:#0F6E56;}'
+                  '.cpw{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid #e4efe9;border-radius:12px;margin:8px 0 10px;}'
+                  '.cpn{font-size:14.5px;color:#555;margin:0 0 14px;}</style>')
+
+
+def station_table(P):
+    return ('<div class="cpw"><table class="cp"><tr><th>Station service</th><th>Price</th><th>Example</th></tr>'
+            '<tr><td><b>Weekly</b></td><td>$%d per station, per visit</td><td>6 stations: $%d a visit, about $%d a month</td></tr>'
+            '<tr><td><b>Every other week</b></td><td>$%d per station, per visit</td><td>4 stations: $%d a visit, about $%d a month</td></tr>'
+            '</table></div>'
+            '<p class="cpn">Every visit: the can emptied, a new liner, the bag dispenser restocked and the ground around the station cleaned. '
+            'Visit minimum $%d. Bags are a separate line: supply your own, or we stock them at $%d a roll of %d.</p>'
+            % (P['weekly'], P['ex6w']['perVisit'], P['ex6w']['service'], P['biweekly'], P['ex4b']['perVisit'], P['ex4b']['service'], P['min'], P['roll'], P['per']))
+
+
+# What Jesse approved for the site on 26 Dec 2026: a trial month, no annual contract, payment in 10 to 30 days.
+COMMERCIAL_TERMS = ['<h2>Easy to say yes to</h2>',
+                    '<ul class="svc">',
+                    '<li><strong>Try us for a month</strong> &mdash; a trial month before you commit to anything longer</li>',
+                    '<li><strong>No annual contract</strong> &mdash; service is month to month</li>',
+                    '<li><strong>Invoiced monthly</strong> &mdash; a simple flat price, with payment terms of 10 to 30 days</li>',
+                    '<li><strong>One invoice for several properties</strong> &mdash; built for management companies</li>',
+                    '<li><strong>Paperwork on request</strong> &mdash; certificate of insurance, W-9 and a written scope of work</li>',
+                    '<li><strong>Proof after every visit</strong> &mdash; a photo and a completion notice you can forward to a board or a regional manager</li>',
+                    '</ul>']
+COMMERCIAL_CTA = '<div class="btns" style="margin-top:26px;"><a class="cta big" href="/#commercial">Request a Commercial Proposal</a><a class="btn2" href="tel:+16363754342">Call (636) 375-4342</a></div>'
+COMMERCIAL_LINKS = ('<p class="lead" style="font-size:15px;">More: <a href="/commercial/">Commercial overview</a> &middot; <a href="/hoa-pet-waste-removal/">HOAs &amp; associations</a> &middot; '
+                    '<a href="/apartment-pet-waste-removal/">Apartment communities</a> &middot; <a href="/pet-waste-station-service/">Pet waste station service</a></p>')
+
+
+def commercial_shell(slug, crumb, title, desc, body):
+    extra = schema_block('%s/%s/' % (SITE, slug), crumbs=[('Home', SITE + '/'), ('Commercial & HOA', SITE + '/commercial/')] + ([] if slug == 'commercial' else [(crumb, '%s/%s/' % (SITE, slug))]))
+    return shell(title, desc, slug, '\n'.join(body), extra + '\n' + COMMERCIAL_CSS)
+
+
 def commercial_page():
-    body = ['<h1>Commercial &amp; Community Pet Waste Removal <span>St. Louis metro</span></h1>',
-            '<p class="lead">HOAs, apartment communities, property managers, parks and businesses across St. Charles and St. Louis counties. Clean common areas keep residents happy, complaints down and property values up. No automated pricing here: commercial properties get a real conversation and a written proposal within one business day.</p>',
-            '<div class="btns"><a class="cta big" href="/#commercial">Tell us about your property</a><a class="btn2" href="tel:+16363754342">Call (636) 375-4342</a></div>',
+    P = commercial_prices()
+    body = ['<h1>Commercial Pet Waste Removal &amp; Station Service <span>St. Louis metro</span></h1>',
+            '<p class="lead">For HOAs, apartment communities, property managers, dog daycares and parks across St. Charles and St. Louis counties. Clean common areas mean fewer resident complaints and grounds people actually use. Station service has a published price; everything else gets a walk of the property and a written proposal within one business day.</p>',
+            '<div class="btns"><a class="cta big" href="/#commercial">Request a proposal</a><a class="btn2" href="tel:+16363754342">Call (636) 375-4342</a></div>',
             '<h2>What we do for properties</h2>',
             '<ul class="svc">',
-            '<li><strong>HOAs &amp; communities</strong> &mdash; scheduled cleanup of common grounds, walking trails and green spaces, with service logs your board can actually see</li>',
-            '<li><strong>Apartments &amp; condos</strong> &mdash; pet-friendly properties stay pet-friendly when the grounds stay clean; visit frequency sized to your community</li>',
-            '<li><strong>Pet waste stations</strong> &mdash; we install, stock and service them: bags refilled, bins emptied, hardware maintained on every visit</li>',
-            '<li><strong>Parks, trails &amp; businesses</strong> &mdash; any grounds where dogs and people share space</li>',
-            '<li><strong>Built around your property</strong> &mdash; custom schedules, simple monthly invoicing, licensed and insured crew, one point of contact who answers the phone</li>',
+            '<li><strong>Common-area cleanup</strong> &mdash; common ground, trails, dog parks and green space cleaned on a set schedule</li>',
+            '<li><strong>Pet waste station service</strong> &mdash; cans emptied, liners replaced, bags restocked, the area around each station cleaned</li>',
+            '<li><strong>Station installation</strong> &mdash; new stations placed where residents actually walk</li>',
+            '<li><strong>One-time and spring cleanups</strong> &mdash; a full reset after winter or before an inspection, with no commitment</li>',
+            '<li><strong>Deodorizing</strong> &mdash; an add-on for dog parks, runs and kennel areas</li>',
+            '</ul>',
+            '<h2>Pet waste station service pricing</h2>',
+            station_table(P),
+            '<p class="cpn"><strong>Common-area cleanup</strong> is priced after we walk the property, because acreage, trails and dog traffic all change the job. <strong>Station installation</strong> is quoted per property.</p>'] + COMMERCIAL_TERMS + [
+            '<h2>Who we work with</h2>',
+            '<ul class="svc">',
+            '<li><a href="/hoa-pet-waste-removal/"><strong>HOAs and community associations</strong></a> &mdash; boards and the management companies that serve them</li>',
+            '<li><a href="/apartment-pet-waste-removal/"><strong>Apartment communities</strong></a> &mdash; pet-friendly properties, new and established</li>',
+            '<li><a href="/pet-waste-station-service/"><strong>Any property with pet waste stations</strong></a> &mdash; serviced on a schedule, with or without cleanup</li>',
+            '<li><strong>Dog daycares, boarding, veterinary clinics and parks</strong> &mdash; anywhere dogs and people share the ground</li>',
             '</ul>',
             '<h2>How it works</h2>',
             '<ul class="svc">',
-            '<li><strong>Tell us about the property</strong> &mdash; size, number of stations, current arrangement, what is going wrong</li>',
-            '<li><strong>We walk it</strong> &mdash; a real visit, a real conversation, and a written proposal within one business day</li>',
-            '<li><strong>Scheduled service with proof</strong> &mdash; the same crew, the same days, photo confirmation and a log you can show the board</li>',
+            '<li><strong>Tell us about the property</strong> &mdash; size, number of stations, what is going wrong today</li>',
+            '<li><strong>We walk it</strong> &mdash; a real visit and a written proposal with a scope of work, within one business day</li>',
+            '<li><strong>Start with a trial month</strong> &mdash; see the work before you decide</li>',
+            '<li><strong>Scheduled service with proof</strong> &mdash; the same crew, the same days, a photo after every visit</li>',
             '</ul>',
             '<p class="lead">Residential customers: your price is instant on the <a href="/#quote">quote form</a>.</p>',
-            '<div class="btns" style="margin-top:26px;"><a class="cta big" href="/#commercial">Request a Commercial Proposal</a></div>']
-    extra = schema_block(SITE + '/commercial/', crumbs=[('Home', SITE + '/'), ('Commercial & HOA', SITE + '/commercial/')])
-    return shell('Commercial Pet Waste Removal | HOAs &amp; Apartments | CL Professional Pet Services',
-                 'Pet waste removal and waste-station service for HOAs, apartments and property managers, St. Louis metro. Proposal in one business day. Call (636) 375-4342.',
-                 'commercial', '\n'.join(body), extra)
+            COMMERCIAL_CTA]
+    return commercial_shell('commercial', '', 'Commercial Pet Waste Removal | HOAs &amp; Apartments | CL Professional Pet Services',
+                            'Commercial pet waste removal and station service for HOAs, apartments and property managers in the St. Louis metro. Station service from $%d a station.' % P['weekly'], body)
+
+
+def hoa_page():
+    P = commercial_prices()
+    body = ['<h1>HOA Pet Waste Removal <span>St. Charles &amp; St. Louis counties</span></h1>',
+            '<p class="lead">Pet waste on common ground is one of the most common complaints a board hears. We clean common areas, trails and dog parks on a set schedule and keep the stations stocked, so the board and the management company stop hearing about it.</p>',
+            '<div class="btns"><a class="cta big" href="/#commercial">Request a proposal</a><a class="btn2" href="tel:+16363754342">Call (636) 375-4342</a></div>',
+            '<h2>What an association gets</h2>',
+            '<ul class="svc">',
+            '<li><strong>Common ground kept clean</strong> &mdash; entrances, trails, retention areas, playground edges and dog parks, on the schedule the community needs</li>',
+            '<li><strong>Stations that are never empty</strong> &mdash; bags restocked and cans emptied every visit</li>',
+            '<li><strong>Something to show the board</strong> &mdash; a photo and a completion notice after every visit</li>',
+            '<li><strong>A flat monthly price</strong> &mdash; easy to put in the annual budget</li>',
+            '<li><strong>A spring cleanup to start</strong> &mdash; a one-time reset is the simplest way to see our work</li>',
+            '</ul>',
+            '<h2>For management companies</h2>',
+            '<ul class="svc">',
+            '<li><strong>One vendor for every community you manage</strong> &mdash; and one invoice for all of them if you want it that way</li>',
+            '<li><strong>Vendor paperwork ready</strong> &mdash; certificate of insurance, W-9 and a written scope of work on request</li>',
+            '<li><strong>Complaints answered fast</strong> &mdash; one local contact who picks up the phone</li>',
+            '</ul>',
+            '<h2>Pricing</h2>',
+            station_table(P),
+            '<p class="cpn"><strong>Common-area cleanup</strong> is priced after we walk the community, and comes as a flat monthly figure in a written proposal.</p>'] + COMMERCIAL_TERMS + [COMMERCIAL_LINKS, COMMERCIAL_CTA]
+    return commercial_shell('hoa-pet-waste-removal', 'HOA pet waste removal', 'HOA Pet Waste Removal | Common Areas &amp; Stations | CL Professional Pet Services',
+                            'HOA pet waste removal in St. Charles and St. Louis counties: common areas, trails, dog parks and stations. Flat monthly price, no annual contract.', body)
+
+
+def apartment_page():
+    P = commercial_prices()
+    body = ['<h1>Apartment Pet Waste Removal <span>St. Charles &amp; St. Louis counties</span></h1>',
+            '<p class="lead">A pet-friendly community stays that way when the grounds are clean. We service the pet waste stations and clean the dog areas and common grounds on a schedule, so your maintenance team can stay on work orders and unit turns.</p>',
+            '<div class="btns"><a class="cta big" href="/#commercial">Request a proposal</a><a class="btn2" href="tel:+16363754342">Call (636) 375-4342</a></div>',
+            '<h2>What a community gets</h2>',
+            '<ul class="svc">',
+            '<li><strong>Stations serviced on a schedule</strong> &mdash; they do not get skipped when the maintenance team is busy</li>',
+            '<li><strong>Dog parks and pet areas cleaned</strong> &mdash; the places residents and prospects see on a tour</li>',
+            '<li><strong>Grounds cleanup</strong> &mdash; along buildings, walking paths and green space</li>',
+            '<li><strong>New communities</strong> &mdash; stations installed and serviced from the day you open</li>',
+            '<li><strong>Proof for the regional office</strong> &mdash; a photo and a completion notice after every visit</li>',
+            '</ul>',
+            '<h2>Pricing</h2>',
+            station_table(P),
+            '<p class="cpn"><strong>Grounds and dog-park cleanup</strong> is priced after we walk the community. <strong>Station installation</strong> is quoted per property.</p>'] + COMMERCIAL_TERMS + [COMMERCIAL_LINKS, COMMERCIAL_CTA]
+    return commercial_shell('apartment-pet-waste-removal', 'Apartment pet waste removal', 'Apartment Pet Waste Removal &amp; Station Service | CL Professional Pet Services',
+                            'Pet waste station service and grounds cleanup for apartment communities in St. Charles and St. Louis counties. From $%d a station, no annual contract.' % P['weekly'], body)
+
+
+def station_page():
+    P = commercial_prices()
+    body = ['<h1>Pet Waste Station Service <span>St. Louis metro</span></h1>',
+            '<p class="lead">A station with no bags and an overflowing can is worse than no station. We keep every station on your property stocked, emptied and clean on a set schedule, weekly or every other week.</p>',
+            '<div class="btns"><a class="cta big" href="/#commercial">Request a proposal</a><a class="btn2" href="tel:+16363754342">Call (636) 375-4342</a></div>',
+            '<h2>What every visit includes</h2>',
+            '<ul class="svc">',
+            '<li><strong>The can emptied</strong> and the waste hauled away with us</li>',
+            '<li><strong>A new can liner</strong></li>',
+            '<li><strong>The bag dispenser restocked</strong></li>',
+            '<li><strong>The ground around the station cleaned</strong></li>',
+            '<li><strong>A photo</strong> when the visit is done</li>',
+            '</ul>',
+            '<h2>Station service pricing</h2>',
+            station_table(P),
+            '<h2>Bags</h2>',
+            '<p class="cpn">Bags are billed separately so you only pay for what your residents use. Supply your own and we will stock them, or we bring them at $%d a roll of %d.</p>' % (P['roll'], P['per']),
+            '<h2>Need stations installed?</h2>',
+            '<p class="cpn">We install new pet waste stations and can advise on where they will get used. Installation is quoted per property after we see it.</p>',
+            '<h2>Add common-area cleanup</h2>',
+            '<p class="cpn">Most properties pair station service with a cleanup of the common ground or dog park on the same visit. That part is priced after we walk the property.</p>'] + COMMERCIAL_TERMS + [COMMERCIAL_LINKS, COMMERCIAL_CTA]
+    return commercial_shell('pet-waste-station-service', 'Pet waste station service', 'Pet Waste Station Service &amp; Installation | CL Professional Pet Services',
+                            'Pet waste station service in the St. Louis metro: cans emptied, liners replaced, bags restocked. $%d a station weekly, $%d every other week.' % (P['weekly'], P['biweekly']), body)
 
 
 def run(check=False):
@@ -589,7 +719,8 @@ def run(check=False):
         if new_home != home:
             if check: problems.append('index.html: business schema out of step')
             else: home_p.write_text(new_home); wrote.append('index.html schema')
-    for slug, builder in (('service-areas', hub_page), ('commercial', commercial_page)):
+    for slug, builder in (('service-areas', hub_page), ('commercial', commercial_page), ('hoa-pet-waste-removal', hoa_page),
+                          ('apartment-pet-waste-removal', apartment_page), ('pet-waste-station-service', station_page)):
         path = ROOT / slug / 'index.html'
         want = builder()
         have = path.read_text() if path.exists() else None

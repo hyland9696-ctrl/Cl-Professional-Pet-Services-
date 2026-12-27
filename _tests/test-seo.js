@@ -56,7 +56,8 @@ for (const p of pages){
       ok(name + ': offer prices come from the engine ($85 weekly)',
          JSON.stringify(biz).includes('"price": "85"') || JSON.stringify(biz).includes('"price":"85"'));
     }
-    if (name !== 'home' && name !== 'service-areas' && name !== 'commercial' && name !== 'litter-box-exchange'){
+    const NOT_A_CITY = ['home', 'service-areas', 'commercial', 'litter-box-exchange', 'hoa-pet-waste-removal', 'apartment-pet-waste-removal', 'pet-waste-station-service'];
+    if (NOT_A_CITY.indexOf(name) < 0){
       ok(name + ': has breadcrumbs', parsed.some(b => b['@type'] === 'BreadcrumbList'));
       ok(name + ': area served is this city only', biz && Array.isArray(biz.areaServed) && biz.areaServed.length === 1, biz && JSON.stringify(biz.areaServed).slice(0, 80));
     }

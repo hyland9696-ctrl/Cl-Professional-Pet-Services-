@@ -82,12 +82,24 @@ ok('the change is in the price log, dated', P.changes.some(c => c.date === '2026
 
 /* ---- one-time cleanups: flat, by time, no tier ---- */
 const MINS = [30, 45, 60, 75, 90, 105, 120, 150, 180];
-const ONE  = [75, 95, 115, 135, 155, 175, 195, 235, 275];
-ok('the one-time ladder is unchanged',
+const ONE  = MINS.map(m => P.onetime + Math.ceil((m - 30) / 15) * 20);   // the start moved to $100 on 28 Dec 2026; the $20 steps did not
+ok('the one-time ladder: the starting price for 30 minutes, then $20 for each extra 15',
    MINS.map(m => onetime(m).price).join() === ONE.join(),
    MINS.map(m => onetime(m).price).join());
 ok('a one-time job ignores the ZIP tier entirely',
    Object.keys(REP).every(t => quote({ zip: REP[t], freq: 'onetime' }).service === P.onetime));
+{ // one-time cleanups start at $100 from Monday 28 Dec 2026; commercial station service
+  const src = fs.readFileSync(path.join(__dirname, '..', 'pricing.js'), 'utf8');
+  const at = d => new Function('CLPPS_TODAY', src + ';return { P: CLPPS_PRICING, one: clppsOnetime, q: clppsQuote, st: clppsStations };')(d);
+  const sun = at('2026-12-27'), mon = at('2026-12-28'), later = at('2027-06-01');
+  ok('through Sunday 27 Dec a one-time cleanup still starts at $75', sun.P.onetime === 75 && sun.one(30).price === 75 && sun.one(45).price === 95);
+  ok('from Monday 28 Dec it starts at $100, with the same $20 for each extra 15 minutes, and stays there', mon.P.onetime === 100 && mon.one(30).price === 100 && mon.one(45).price === 120 && mon.one(60).price === 140 && later.P.onetime === 100 && /^\$100 one-time cleanup \(up to 30 minutes on site\)/.test(mon.q({ zip: '63376', freq: 'onetime' }).agree));
+  ok('recurring prices do not move with it', mon.q({ zip: '63376', dogs: 1, freq: 'weekly' }).total === 85 && sun.q({ zip: '63376', dogs: 1, freq: 'weekly' }).total === 85);
+  const st = mon.st;
+  ok('station service: $20 a station every other week, $12 weekly, per visit', st({ stations: 5, freq: 'biweekly' }).perVisit === 100 && st({ stations: 5, freq: 'weekly' }).perVisit === 60 && st({ stations: 10, freq: 'weekly' }).perVisit === 120);
+  ok('a small property pays the $60 visit minimum', st({ stations: 2, freq: 'biweekly' }).perVisit === 60 && st({ stations: 2, freq: 'biweekly' }).minimum === true && st({ stations: 3, freq: 'weekly' }).perVisit === 60 && st({ stations: 3, freq: 'biweekly' }).minimum === false);
+  ok('the month is the visit times 4.33 or 2.17, and bags are their own line at $8 a roll', st({ stations: 10, freq: 'biweekly' }).service === 434 && st({ stations: 6, freq: 'weekly', rolls: 2 }).service === 312 && st({ stations: 6, freq: 'weekly', rolls: 2 }).bags === 16 && st({ stations: 6, freq: 'weekly', rolls: 2 }).monthly === 328 && st({ stations: 0 }) === null);
+}
 ok('part blocks round up - 35 minutes bills as 45', onetime(35).price === onetime(45).price);
 
 /* ---- add-ons ---- */

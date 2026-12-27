@@ -595,7 +595,7 @@
       </div>
 
       <div id="pq-minrow" style="display:none;">
-        <div style="font-size:12px;font-weight:700;color:#555;margin-bottom:4px;">Time on site &mdash; $75 covers 30 min, then $20 per extra 15</div>
+        <div id="pq-minlabel" style="font-size:12px;font-weight:700;color:#555;margin-bottom:4px;">Time on site &mdash; $100 covers 30 min, then $20 per extra 15</div>
         <div class="chips" id="pq-min" style="margin-bottom:10px;">
           <button class="chip on" onclick="pqSet('min','30',this)">30 min</button><button class="chip" onclick="pqSet('min','45',this)">45</button><button class="chip" onclick="pqSet('min','60',this)">1 hr</button><button class="chip" onclick="pqSet('min','75',this)">1h 15</button><button class="chip" onclick="pqSet('min','90',this)">1h 30</button><button class="chip" onclick="pqSet('min','120',this)">2 hr</button><button class="chip" onclick="pqSet('min','150',this)">2h 30</button><button class="chip" onclick="pqSet('min','180',this)">3 hr</button>
         </div>
@@ -644,7 +644,7 @@
 <div class="toast" id="toast"></div>
 <div id="newBuild" style="display:none;position:fixed;left:0;right:0;top:0;z-index:90;background:#B3261E;color:#fff;padding:10px 14px;font-size:14px;font-weight:700;text-align:center;box-shadow:0 2px 10px rgba(0,0,0,.3);">The tracker has been updated. <button onclick="location.reload()" style="margin-left:8px;background:#fff;color:#B3261E;border:none;border-radius:20px;padding:7px 14px;font-size:13.5px;font-weight:800;font-family:inherit;cursor:pointer;">Tap to load the new version</button></div>
 
-<script src="/pricing.js?v=c786a2b3"></script>
+<script src="/pricing.js?v=9faf6772"></script>
 <script src="/contact-check.js?v=b4a5b7a1"></script>
 <script>
 var CRM_ENDPOINT = "https://script.google.com/macros/s/AKfycbzyQ1guq2GPodjaO0fM-qeO5tez3irnCqYPZpUKnc5Ine3x4DhVhZz5WNcDmZgJzdEsKg/exec";
@@ -1027,7 +1027,7 @@ function numbersOpen(){
    that was already live looked as if it had not worked. BUILD is stamped
    into this file and into version.json by tools/stamp-assets.py; when the
    two differ, a bar across the top offers the reload. */
-var BUILD = '05d8298f';
+var BUILD = 'eda6cc98';
 function checkBuild(){
   try {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; })
@@ -3094,7 +3094,7 @@ function askAnswer(qRaw){
     if (has('one time', 'one-time', 'onetime', 'cleanup', 'clean up')){
       return 'One-time cleanup is $' + CLPPS_PRICING.onetime + ' for the first ' + CLPPS_PRICING.onetimeMinutes +
         ' minutes, then $' + CLPPS_PRICING.onetimeBlockPrice + ' per extra ' + CLPPS_PRICING.onetimeBlock +
-        ' minutes. No ZIP tier on one-time jobs.\n\n30 min $75 · 45 min $95 · 1 hr $115 · 1½ hr $155 · 2 hr $195';
+        ' minutes. No ZIP tier on one-time jobs.\n\n' + [[30, '30 min'], [45, '45 min'], [60, '1 hr'], [90, '1½ hr'], [120, '2 hr']].map(function(x){ return x[1] + ' $' + clppsOnetime(x[0]).price; }).join(' · ');
     }
     if (dogs > CLPPS_PRICING.maxDogs) return dogs + ' dogs is a custom quote — price it by hand. For reference, 4 dogs in ' + zip + ' (' + tier + ') is ' + askMoney(clppsQuote({zip:zip,dogs:4,freq:'weekly'}).service) + '/mo weekly.';
     var one = function(f){ return clppsQuote({ zip: zip, dogs: dogs, freq: f }).service; };
@@ -3803,6 +3803,7 @@ function pqCalc(){
   document.getElementById('pq-icrow').style.display = isOnce || catOnly ? 'none' : '';
   document.getElementById('pq-ic').style.display = isOnce || catOnly ? 'none' : '';
   document.getElementById('pq-minrow').style.display = isOnce ? 'block' : 'none';
+  try { document.getElementById('pq-minlabel').innerHTML = 'Time on site &mdash; $' + CLPPS_PRICING.onetime + ' covers ' + CLPPS_PRICING.onetimeMinutes + ' min, then $' + CLPPS_PRICING.onetimeBlockPrice + ' per extra ' + CLPPS_PRICING.onetimeBlock; } catch (e) {}
   document.getElementById('pq-lbrow').style.display = pq.lb === 'none' ? 'none' : 'block';
 
   if (!/^\d{5}$/.test(zip)){
