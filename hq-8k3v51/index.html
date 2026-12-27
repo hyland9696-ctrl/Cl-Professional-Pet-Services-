@@ -302,6 +302,7 @@
       <a class="copybtn" id="brandBtn" href="/brand/" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center;">&#127912; Logo &amp; brand files</a>
       <button class="copybtn owner-only" onclick="toggleTeam()" id="teamBtn">&#128101; Team</button>
       <button class="copybtn owner-only" onclick="toggleCustReview()" id="crBtn">&#128203; Customer review</button>
+      <button class="copybtn owner-only" onclick="toggleComm()" id="commBtn">&#127970; Commercial</button>
       <button class="copybtn owner-only" onclick="toggleComp()" id="compBtn">&#128373;&#65039; Competitors</button>
       <button class="copybtn" onclick="toggleCards()" id="cofBtn">&#128179; Cards on file</button>
       <button class="copybtn" onclick="toggleBlast()" id="blastBtn">&#9993;&#65039; Email</button>
@@ -319,6 +320,7 @@
     </div>
     <div id="cardsPanel" style="display:none;background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 5px rgba(0,0,0,0.07);"></div>
     <div id="crPanel" class="owner-only" style="display:none;background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 5px rgba(0,0,0,0.07);"></div>
+    <div id="commPanel" class="owner-only" style="display:none;background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 5px rgba(0,0,0,0.07);"></div>
     <div id="compPanel" class="owner-only" style="display:none;background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 5px rgba(0,0,0,0.07);"></div>
     <div id="teamPanel" class="owner-only" style="display:none;background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 5px rgba(0,0,0,0.07);">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><div style="font-weight:800;font-size:15px;">&#128101; Team</div><button onclick="toggleTeam(false)" style="background:none;border:none;color:#707070;font-size:13px;cursor:pointer;font-family:inherit;min-height:40px;">Close</button></div>
@@ -1027,7 +1029,7 @@ function numbersOpen(){
    that was already live looked as if it had not worked. BUILD is stamped
    into this file and into version.json by tools/stamp-assets.py; when the
    two differ, a bar across the top offers the reload. */
-var BUILD = 'eda6cc98';
+var BUILD = '3c8269c8';
 function checkBuild(){
   try {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; })
@@ -7874,6 +7876,111 @@ function compMonthly(c){ var p = parseFloat(c.price); if (!(p > 0)) return NaN; 
 function shopGet(){ try { return JSON.parse(localStorage.getItem('clpps_shop') || '{}') || {}; } catch (e) { return {}; } }
 function shopSet(k, v){ var s = shopGet(); s[k] = String(v).slice(0, 200); try { localStorage.setItem('clpps_shop', JSON.stringify(s)); } catch (e) {} if (k === 'zip' || k === 'dogs') renderComp(); }
 function shopCopy(k){ var v = shopGet()[k] || ''; if (!v){ toast('Nothing typed there yet'); return; } if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(v).then(function(){ toast('Copied'); }); else prompt('Copy this:', v); }
+/* ---- Commercial: a station quote and the sales pipeline ----
+   From "CLPPS Commercial Accounts: Opportunity and Sales Plan" (15 Dec 2026)
+   and Jesse on 26 Dec: station service has a price (pricing.js); common-area
+   cleanup and installation are quoted by hand. The plan says to count
+   contacts, proposals and accounts won, the average monthly value of an
+   account, and the competing price on every quote that is lost. Each
+   prospect is its own settings row (cp_<id>), the way the competitor list
+   is kept, so nothing here is a lead: no follow-up email, no "new to call". */
+var cmOpen = false, cmQ = { stations: 4, freq: 'biweekly', rolls: 0, cleanup: 0, install: 0 };
+var CM_STAGES = [['target', 'To contact'], ['contacted', 'Talking'], ['proposal', 'Proposal sent'], ['won', 'Won'], ['lost', 'Lost']];
+var CM_KINDS = { mgmt: 'Management company', apt: 'Apartment community', hoa: 'HOA / association', other: 'Daycare, vet, park, other' };
+/* The starter list in the plan: "These names came from one Google search on
+   December 15, 2026. None has been contacted or vetted." Offered, never added on their own. */
+var CM_STARTER = [['Sentry Management', 'St. Peters and St. Louis offices'], ['A. Jenning Properties', 'St. Peters'], ['Community Property Management', 'Ballwin'],
+                  ['The Smith Management Group', 'Des Peres'], ['Midwest Property Group', 'O\u2019Fallon'], ['StCharlesRent.com', 'St. Peters']];
+function cmList(){ return Object.keys(config).filter(function(k){ return /^cp_/.test(k); }).map(function(k){ try { var o = JSON.parse(config[k].value || 'null'); return o && o.id && !o.gone ? o : null; } catch (e) { return null; } }).filter(Boolean).sort(function(a, b){ return String(a.name).toLowerCase() < String(b.name).toLowerCase() ? -1 : 1; }); }
+function cmGet(id){ return cmList().filter(function(c){ return c.id === id; })[0] || null; }
+function cmSave(c, msg){
+  if (ME.role !== 'owner'){ toast('Only the owner login can change this'); return; }
+  var now = new Date().toISOString(), v = JSON.stringify(c).slice(0, 3800);
+  config['cp_' + c.id] = { value: v, created: now }; saveStatsCache(); renderComm();
+  post({ action: 'lead', lead: { id: 'cfg' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), created: now, type: 'CONFIG', name: 'cp_' + c.id, notes: v, status: 'config', crmnotes: '' } }, msg || 'Saved');
+}
+function cmAdd(name, where, kind){
+  name = String(name == null ? (document.getElementById('cm-name') || {}).value || '' : name).trim(); if (!name){ toast('Type the company or property name'); return; }
+  if (cmList().some(function(c){ return c.name.toLowerCase() === name.toLowerCase(); })){ toast('Already on the list'); return; }
+  var g = function(id){ return String((document.getElementById(id) || {}).value || '').trim(); };
+  cmSave({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: name.slice(0, 80), where: String(where || g('cm-where')).slice(0, 80), kind: kind || g('cm-kind') || 'mgmt', contact: where ? '' : g('cm-contact').slice(0, 120), stage: 'target', at: new Date().toISOString().slice(0, 10) }, 'Added to the pipeline');
+}
+function cmStage(id, st){
+  var c = cmGet(id); if (!c) return;
+  if (st === 'lost'){ var p = prompt('Lost. What was the competing price, if you know it? (like 250 a month, or their own staff)', c.lostTo || ''); if (p == null){ renderComm(); return; } c.lostTo = String(p).trim().slice(0, 80); }
+  if (st === 'won' || st === 'proposal'){ var m = prompt((st === 'won' ? 'Won! ' : '') + 'Monthly value in dollars' + (st === 'proposal' ? ' of the proposal' : '') + '?', c.mo || ''); if (m != null && parseFloat(m) > 0) c.mo = Math.round(parseFloat(m)); }
+  c.stage = st; c.at = new Date().toISOString().slice(0, 10); c.log = (c.log || []).concat([st + '@' + c.at]).slice(-12); cmSave(c, 'Moved to ' + CM_STAGES.filter(function(x){ return x[0] === st; })[0][1]);
+}
+function cmNote(id){ var c = cmGet(id); if (!c) return; var v = prompt('Contact and notes for ' + c.name, c.contact || ''); if (v == null) return; c.contact = String(v).trim().slice(0, 400); cmSave(c); }
+function cmRemove(id){ var c = cmGet(id); if (!c || !confirm('Take ' + c.name + ' off the pipeline?')) return; c.gone = 1; cmSave(c, 'Removed'); }
+function cmQuote(){
+  var st = typeof clppsStations === 'function' ? clppsStations({ stations: cmQ.stations, freq: cmQ.freq, rolls: cmQ.rolls }) : null; if (!st) return null;
+  var cleanup = Math.max(0, parseFloat(cmQ.cleanup) || 0), install = Math.max(0, parseFloat(cmQ.install) || 0);
+  return { st: st, cleanup: cleanup, install: install, monthly: st.monthly + Math.round(cleanup) };
+}
+function cmQuoteText(){
+  var q = cmQuote(); if (!q) return ''; var C = CLPPS_PRICING.commercial, f = q.st.freq === 'biweekly' ? 'every other week' : 'weekly';
+  return 'CL Professional Pet Services \u2014 commercial quote\n\n' +
+    'Pet waste station service, ' + f + ': ' + q.st.stations + (q.st.stations === 1 ? ' station' : ' stations') + ' at $' + q.st.each + ' per station per visit = $' + q.st.perVisit + ' a visit' + (q.st.minimum ? ' (the $' + C.minVisit + ' visit minimum)' : '') + ', about $' + q.st.service + ' a month.\n' +
+    'Each visit: the can emptied, a new liner, the bag dispenser restocked and the ground around the station cleaned, with a photo when it is done.\n' +
+    (q.st.bags ? 'Bags: ' + q.st.rolls + (q.st.rolls === 1 ? ' roll' : ' rolls') + ' a month at $' + C.bagRoll + ' a roll of ' + C.bagsPerRoll + ' = $' + q.st.bags + ' a month.\n' : 'Bags: supplied by the property (or we stock them at $' + C.bagRoll + ' a roll of ' + C.bagsPerRoll + ').\n') +
+    (q.cleanup ? 'Common-area cleanup: $' + Math.round(q.cleanup) + ' a month.\n' : '') +
+    (q.install ? 'Station installation, one time: $' + Math.round(q.install) + '.\n' : '') +
+    '\nMonthly total: $' + q.monthly + '.\n\nA trial month to start. No annual contract. Invoiced monthly, payment terms of 10 to 30 days.\n(636) 375-4342 \u00b7 info@clpropetservices.com';
+}
+function cmSet(k, v){ cmQ[k] = k === 'freq' ? v : (parseFloat(v) || 0); var o = document.getElementById('cm-out'); if (o) o.innerHTML = cmQuoteHtml(); }
+function cmQuoteHtml(){
+  var q = cmQuote(); if (!q) return '<div style="font-size:13px;">Type how many stations.</div>';
+  return '<div style="font-size:12.5px;opacity:.85;">' + q.st.stations + (q.st.stations === 1 ? ' station' : ' stations') + ' &middot; ' + (q.st.freq === 'biweekly' ? 'every other week' : 'weekly') + '</div>' +
+    '<div style="font-size:30px;font-weight:800;line-height:1.1;margin:2px 0 4px;">$' + q.monthly + '<span style="font-size:15px;font-weight:600;opacity:.85;">/mo</span></div>' +
+    '<div style="font-size:12px;opacity:.92;line-height:1.6;">$' + q.st.each + ' a station &times; ' + q.st.stations + ' = $' + (q.st.each * q.st.stations) + ' a visit' + (q.st.minimum ? ' &rarr; <strong>$' + q.st.perVisit + ' visit minimum</strong>' : '') + ' &times; ' + q.st.visits + ' visits = <strong>$' + q.st.service + '</strong>' +
+    (q.st.bags ? '<br>+ $' + q.st.bags + ' bags (' + q.st.rolls + ' &times; $' + CLPPS_PRICING.commercial.bagRoll + ')' : '<br>Bags: the property supplies its own') +
+    (q.cleanup ? '<br>+ $' + Math.round(q.cleanup) + ' common-area cleanup (your quote)' : '') + (q.install ? '<br>Installation, one time: $' + Math.round(q.install) : '') + '</div>';
+}
+function toggleComm(force){
+  cmOpen = typeof force === 'boolean' ? force : !cmOpen;
+  var p = document.getElementById('commPanel'); if (!p) return;
+  p.style.display = cmOpen ? 'block' : 'none';
+  if (cmOpen){ renderComm(); p.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+}
+function renderComm(){
+  var box = document.getElementById('commPanel'); if (!box || !cmOpen) return;
+  var L = cmList(), by = {}; CM_STAGES.forEach(function(s){ by[s[0]] = L.filter(function(c){ return (c.stage || 'target') === s[0]; }); });
+  var won = by.won, wonMo = won.reduce(function(a, c){ return a + (c.mo || 0); }, 0), reached = L.filter(function(c){ return c.stage && c.stage !== 'target'; }).length, props = L.filter(function(c){ return c.stage === 'proposal' || c.stage === 'won' || (c.stage === 'lost' && c.mo); }).length;
+  var inp = 'padding:8px;border:1px solid #ddd;border-radius:8px;font-size:13px;font-family:inherit;min-width:0;';
+  var h = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><div style="font-weight:800;font-size:15px;">&#127970; Commercial</div><button onclick="toggleComm(false)" style="background:none;border:none;font-size:20px;line-height:1;color:#707070;cursor:pointer;" aria-label="Close">&times;</button></div>';
+  // the quote
+  h += '<h4 style="font-size:13px;font-weight:800;margin:10px 0 4px;">Station service quote</h4>' +
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:12px;font-weight:700;color:#555;">' +
+    '<label>Stations<input id="cm-st" type="number" min="1" max="500" inputmode="numeric" value="' + cmQ.stations + '" oninput="cmSet(\'stations\', this.value)" style="width:100%;' + inp + '"></label>' +
+    '<label>How often<select id="cm-fr" onchange="cmSet(\'freq\', this.value)" style="width:100%;min-height:38px;"><option value="weekly"' + (cmQ.freq === 'weekly' ? ' selected' : '') + '>Weekly ($' + CLPPS_PRICING.commercial.station.weekly + ' a station)</option><option value="biweekly"' + (cmQ.freq === 'biweekly' ? ' selected' : '') + '>Every other week ($' + CLPPS_PRICING.commercial.station.biweekly + ' a station)</option></select></label>' +
+    '<label>Rolls of bags a month (0 = theirs)<input id="cm-ro" type="number" min="0" step="1" inputmode="numeric" value="' + cmQ.rolls + '" oninput="cmSet(\'rolls\', this.value)" style="width:100%;' + inp + '"></label>' +
+    '<label>Common-area cleanup, $ a month<input id="cm-cl" type="number" min="0" inputmode="numeric" value="' + (cmQ.cleanup || '') + '" placeholder="quoted after walking it" oninput="cmSet(\'cleanup\', this.value)" style="width:100%;' + inp + '"></label>' +
+    '<label style="grid-column:1 / -1;">Installation, one time $<input id="cm-in" type="number" min="0" inputmode="numeric" value="' + (cmQ.install || '') + '" placeholder="quoted by hand" oninput="cmSet(\'install\', this.value)" style="width:100%;' + inp + '"></label></div>' +
+    '<div id="cm-out" style="background:#0F6E56;color:#fff;border-radius:12px;padding:12px 14px;margin:8px 0;">' + cmQuoteHtml() + '</div>' +
+    '<button class="cbtn" id="cm-copy" onclick="copyText(cmQuoteText(), this)">&#128203; Copy the quote</button> <a class="cbtn" href="/commercial/" target="_blank" rel="noopener" style="text-decoration:none;">The public page</a>' +
+    '<div style="font-size:11px;color:#707070;margin-top:6px;line-height:1.5;">Station prices are the published ones: $' + CLPPS_PRICING.commercial.station.weekly + ' weekly, $' + CLPPS_PRICING.commercial.station.biweekly + ' every other week, $' + CLPPS_PRICING.commercial.minVisit + ' a visit minimum, bags $' + CLPPS_PRICING.commercial.bagRoll + ' a roll. Cleanup and installation are yours to quote after walking the property.</div>';
+  // the numbers the plan says to track
+  h += '<h4 style="font-size:13px;font-weight:800;margin:16px 0 4px;">Pipeline</h4><div id="cm-nums" class="eg">' +
+    [[L.length, 'on the list'], [reached, 'contacted'], [props, 'proposals sent'], [won.length, 'accounts won'], [won.length ? money(wonMo / won.length) : '&ndash;', 'average a month per account'], [money(wonMo), 'won a month']].map(function(x){ return '<div><div class="n">' + x[0] + '</div><div class="l">' + x[1] + '</div></div>'; }).join('') + '</div>';
+  CM_STAGES.forEach(function(s){
+    var rows = by[s[0]]; if (!rows.length) return;
+    h += '<div class="cm-stage" data-stage="' + s[0] + '"><div style="font-weight:800;font-size:12.5px;margin:10px 0 2px;color:' + (s[0] === 'won' ? '#188663' : s[0] === 'lost' ? '#B3261E' : '#333') + ';">' + s[1] + ' (' + rows.length + ')</div>' + rows.map(function(c){ var id = jq(c.id);
+      return '<div class="cm-row" data-id="' + esc(c.id) + '" style="border-top:1px solid #f1f3f2;padding:7px 0;font-size:12.5px;"><div><strong>' + esc(c.name) + '</strong> <span style="color:#707070;">' + esc(CM_KINDS[c.kind] || '') + (c.where ? ' &middot; ' + esc(c.where) : '') + (c.mo ? ' &middot; ' + money(c.mo) + '/mo' : '') + (c.at ? ' &middot; since ' + esc(bonusFmt(c.at)) : '') + '</span></div>' +
+        (c.contact ? '<div style="color:#555;margin-top:2px;">' + esc(c.contact) + '</div>' : '') + (c.stage === 'lost' && c.lostTo ? '<div style="color:#B3261E;margin-top:2px;">Competing price: ' + esc(c.lostTo) + '</div>' : '') +
+        '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;align-items:center;"><select class="cm-move" onchange="cmStage(\'' + id + '\', this.value)" style="min-height:32px;font-size:12px;">' + CM_STAGES.map(function(x){ return '<option value="' + x[0] + '"' + (x[0] === (c.stage || 'target') ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select>' +
+        '<button onclick="cmNote(\'' + id + '\')" style="padding:4px 8px;min-height:32px;font-size:11.5px;">Contact &amp; notes</button><button onclick="cmRemove(\'' + id + '\')" style="padding:4px 8px;min-height:32px;font-size:11.5px;color:#c0392b;">Remove</button></div></div>'; }).join('') + '</div>';
+  });
+  if (!L.length) h += '<div style="font-size:12.5px;color:#707070;">Nobody on the pipeline yet. Add the first one below.</div>';
+  h += '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;"><input id="cm-name" placeholder="Company or property" style="flex:2 1 150px;' + inp + '"><input id="cm-where" placeholder="Where" style="flex:1 1 90px;' + inp + '"><select id="cm-kind" style="min-height:38px;">' + Object.keys(CM_KINDS).map(function(k){ return '<option value="' + k + '">' + CM_KINDS[k] + '</option>'; }).join('') + '</select><input id="cm-contact" placeholder="Contact name, phone, email" style="flex:1 1 100%;' + inp + '"><button class="cbtn" onclick="cmAdd()">Add to the pipeline</button></div>';
+  var have = {}; L.forEach(function(c){ have[c.name.toLowerCase()] = 1; });
+  var st = CM_STARTER.filter(function(x){ return !have[x[0].toLowerCase()]; });
+  if (st.length) h += '<div id="cm-starter" style="background:#FFF8E1;border-radius:10px;padding:9px 12px;margin-top:10px;font-size:12.5px;"><strong>Starter list from the sales plan.</strong> <span style="color:#7a5c00;">From one Google search on Dec 15. None has been contacted or checked: confirm each one manages associations or apartments before calling.</span>' +
+    st.map(function(x){ return '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;border-top:1px solid #f2e6bd;padding:5px 0;margin-top:5px;"><span>' + esc(x[0]) + ' <span style="color:#707070;">' + esc(x[1]) + '</span></span><button class="cm-seed" onclick="cmAdd(\'' + jq(x[0]) + '\', \'' + jq(x[1]) + '\', \'mgmt\')" style="padding:4px 8px;min-height:30px;font-size:11.5px;">Add</button></div>'; }).join('') + '</div>';
+  var web = leads.filter(function(l){ return l.type === 'COMMERCIAL' && (l.status || 'new') !== 'deleted'; }).slice(0, 8);
+  if (web.length) h += '<div style="font-size:12.5px;margin-top:10px;"><strong>Asked through the website (' + web.length + ')</strong>' + web.map(function(l){ return '<div style="border-top:1px solid #f1f3f2;padding:4px 0;"><a href="#card-' + esc(l.id) + '" onclick="jumpToLead(\'' + jq(l.id) + '\');return false;" style="color:#0F6E56;font-weight:700;">' + esc(l.name || '') + '</a> <span style="color:#707070;">' + esc(String(l.created || '').slice(0, 10)) + '</span></div>'; }).join('') + '</div>';
+  box.innerHTML = h;
+}
 function toggleComp(force){
   compOpen = typeof force === 'boolean' ? force : !compOpen;
   var p = document.getElementById('compPanel'); if (!p) return;

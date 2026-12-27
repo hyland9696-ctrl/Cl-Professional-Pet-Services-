@@ -37,6 +37,44 @@ ok('the home page commercial section shows the prices and links to the pages', /
   if (process.env.SHOT){ await p.goto(ORIGIN + '/pet-waste-station-service/'); await p.waitForTimeout(400); await p.screenshot({ path: process.env.SHOT, fullPage: true }); }
   ok('nothing threw', errs.length === 0, errs.join(' | '));
   await p.close();
-  //TRACKER
+  /* ---- the tracker: a station quote and the pipeline ---- */
+  {
+    const t = await b.newPage({ viewport:{ width:430, height:932 } });
+    const e2 = []; t.on('pageerror', e => e2.push(e.message));
+    const cfg = []; stubNetwork(t, {});
+    await t.route('**/script.google.com/**', r => { let body = {}; try { body = JSON.parse(r.request().postData() || '{}'); } catch (e) {}
+      if (body.action === 'lead'){ cfg.push(body.lead); return r.fulfill({ contentType:'application/json', body:'{"ok":true}' }); }
+      return r.fulfill({ contentType:'application/json', body: JSON.stringify({ ok:true, leads: [ { id:'W1', type:'COMMERCIAL', status:'new', name:'Pam Manager — Oak Hollow Apartments', service:'commercial: Apartment community', crmnotes:'', created:'2026-12-26T12:00:00Z' } ], me:{ role:'owner', name:'Owner' } }) }); });
+    await t.goto(ORIGIN + '/hq-8k3v51/'); await t.waitForTimeout(1200);
+    ok('the owner has a Commercial button', await t.isVisible('#commBtn'));
+    await t.click('#commBtn'); await t.waitForTimeout(300);
+    await t.fill('#cm-st', '6'); await t.selectOption('#cm-fr', 'weekly'); await t.fill('#cm-ro', '2'); await t.fill('#cm-cl', '150'); await t.waitForTimeout(150);
+    const out = (await t.textContent('#cm-out')).replace(/\s+/g, ' ');
+    ok('the quote: 6 stations weekly is $72 a visit and $312 a month, plus $16 of bags and the $150 cleanup typed in: $478 a month', /\$478\/mo/.test(out) && /\$12 a station × 6 = \$72 a visit × 4\.33 visits = \$312/.test(out) && /\+ \$16 bags \(2 × \$8\)/.test(out) && /\+ \$150 common-area cleanup/.test(out), out);
+    await t.fill('#cm-st', '2'); await t.fill('#cm-ro', '0'); await t.fill('#cm-cl', ''); await t.selectOption('#cm-fr', 'biweekly'); await t.waitForTimeout(150);
+    ok('two stations every other week come up to the $60 visit minimum', /\$60 visit minimum/.test(await t.textContent('#cm-out')) && /\$130\/mo/.test((await t.textContent('#cm-out')).replace(/\s+/g, '')));
+    const txt = await t.evaluate(() => cmQuoteText());
+    ok('the quote can be copied as words for a proposal, with the three terms', /2 stations at \$20 per station per visit = \$60 a visit \(the \$60 visit minimum\), about \$130 a month/.test(txt) && /Bags: supplied by the property/.test(txt) && /A trial month to start\. No annual contract\. Invoiced monthly, payment terms of 10 to 30 days\./.test(txt), txt);
+    ok('the plan\'s starter list is offered, marked as not contacted or checked; nothing is on the pipeline until added', /Sentry Management/.test(await t.textContent('#cm-starter')) && /None has been contacted or checked/.test(await t.textContent('#cm-starter')) && /Nobody on the pipeline yet/.test(await t.textContent('#commPanel')) && cfg.length === 0);
+    ok('a request from the website shows there too, with a link to its card', /Asked through the website \(1\)/.test(await t.textContent('#commPanel')) && /Oak Hollow/.test(await t.textContent('#commPanel')));
+    await t.click('#cm-starter .cm-seed >> nth=0'); await t.waitForTimeout(300);
+    const first = cfg[0], rec = first && JSON.parse(first.notes);
+    ok('adding one saves it as its own settings row, in the To contact stage: not a lead', first && first.type === 'CONFIG' && /^cp_/.test(first.name) && rec.name === 'Sentry Management' && rec.stage === 'target' && /To contact \(1\)/.test(await t.textContent('#commPanel')));
+    t.once('dialog', d => d.accept('325'));
+    await t.selectOption('.cm-row[data-id="' + rec.id + '"] .cm-move', 'proposal'); await t.waitForTimeout(300);
+    ok('moving it to Proposal sent asks for the monthly value and counts it', /Proposal sent \(1\)/.test(await t.textContent('#commPanel')) && /\$325\/mo/.test(await t.textContent('#commPanel')) && JSON.parse(cfg[cfg.length - 1].notes).mo === 325);
+    t.once('dialog', d => d.accept('$250 a month, another company'));
+    await t.selectOption('.cm-row[data-id="' + rec.id + '"] .cm-move', 'lost'); await t.waitForTimeout(300);
+    ok('a lost quote records the competing price', /Competing price: \$250 a month, another company/.test(await t.textContent('#commPanel')) && JSON.parse(cfg[cfg.length - 1].notes).lostTo === '$250 a month, another company');
+    await t.fill('#cm-name', 'Oak Hollow Apartments'); await t.fill('#cm-where', 'St. Peters'); await t.selectOption('#cm-kind', 'apt'); await t.fill('#cm-contact', 'Pam, 636-375-4342');
+    await t.click('button:has-text("Add to the pipeline")'); await t.waitForTimeout(300);
+    const oak = JSON.parse(cfg[cfg.length - 1].notes);
+    t.once('dialog', d => d.accept('260'));
+    await t.selectOption('.cm-row[data-id="' + oak.id + '"] .cm-move', 'won'); await t.waitForTimeout(300);
+    const nums = (await t.textContent('#cm-nums')).replace(/\s+/g, ' ');
+    ok('the numbers the plan asks for: on the list, contacted, proposals, won, and the average a month per account', /2\s*on the list/.test(nums) && /2\s*contacted/.test(nums) && /2\s*proposals sent/.test(nums) && /1\s*accounts won/.test(nums) && /\$260\s*average a month per account/.test(nums), nums);
+    ok('nothing threw in the tracker', e2.length === 0, e2.join(' | '));
+    await t.close();
+  }
   await b.close(); done();
 })();
