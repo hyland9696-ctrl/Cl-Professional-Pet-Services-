@@ -687,6 +687,7 @@ var FILTERS = [{k:'todo',label:'\u2705 To do'}, {k:'all',label:'All'}].concat(ST
 function isTodo(l){
   var st = l.status || 'new';
   if (readyWarn(l)) return true;   // a first visit today or tomorrow with no card or no Terms
+  var pcd = priceChange(l); if (pcd && pcd.drop) return true;   // Sweep&Go started billing them less
   if (st === 'closed' || st === 'cancelled') return false;
   // Somebody we had marked not interested came back months later and said yes
   // to their quote. The card stayed under "Not interested", off this list,
@@ -796,6 +797,33 @@ function acctRow(l){
     (c.v === 'no' || c.v === '?' ? '<label style="display:inline-flex;align-items:center;gap:5px;min-height:32px;font-weight:400;"><input type="checkbox" class="acct-cc" onchange="setReady(\'' + id + '\',\'cc\',this.checked)"> I see one in Sweep&amp;Go</label>' : '') +
     '<label style="display:inline-flex;align-items:center;gap:6px;min-height:32px;' + (fu.ta ? 'color:#188663;' : 'color:#7a5c00;') + '"><input type="checkbox" class="acct-ta" ' + (fu.ta ? 'checked' : '') + ' onchange="setReady(\'' + id + '\',\'ta\',this.checked)" style="width:17px;height:17px;"> &#128220; Terms accepted' + (fu.ta ? ' <span style="font-weight:400;color:#707070;">' + esc(bonusFmt(fu.ta)) + '</span>' : '') + '</label></div>';
 }
+/* ---- A Sweep&Go price that changed under a customer ----
+   Jesse, 28 Dec 2026: "We have people who are paying less because their
+   things updated … make the tracker flag it automatically." Moving a
+   customer in Sweep&Go replaces their subscription, and the new one can
+   come in at Sweep&Go's standard price. The sync writes [PC:was>now@date];
+   a drop goes on the To-do list until it is fixed there (the next sync
+   clears it) or the office says the new price is right. */
+function priceChange(l){
+  if (!l || (l.status || 'new') !== 'closed') return null;
+  var fu = fuParse(l.crmnotes), m = String(fu.pc || '').match(/^(\d+)>(\d+)@(\d{4}-\d{2}-\d{2})$/); if (!m) return null;
+  if (fu.pcx && fu.pcx === fu.pc) return null;   // looked at and accepted
+  var was = parseInt(m[1], 10), now = parseInt(m[2], 10);
+  return { was: was, now: now, date: m[3], drop: now < was, diff: Math.abs(was - now) };
+}
+function priceDropList(){ return leads.filter(function(l){ var c = isLead(l) && priceChange(l); return c && c.drop; }).map(function(l){ return { l: l, c: priceChange(l) }; }).sort(function(a, b){ return b.c.diff - a.c.diff; }); }
+function priceChangeOk(id){
+  var l = leadById(id); if (!l) return; var m = fuParse(l.crmnotes); if (!m.pc) return;
+  m.pcx = m.pc; stampBy(m); l.crmnotes = fuCompose(m); l.updated = new Date().toISOString(); saveLocal(); render();
+  post({ action: 'update', key: KEY, id: id, notes: l.crmnotes }, 'Marked: the new price is right');
+}
+function priceChangeRow(l){
+  var c = priceChange(l); if (!c) return '';
+  return '<div class="pc-row" style="background:' + (c.drop ? '#FDECEA' : '#FFF8E1') + ';color:' + (c.drop ? '#B3261E' : '#7a5c00') + ';border-radius:9px;padding:8px 11px;margin-top:8px;font-size:12.5px;font-weight:700;">' +
+    (c.drop ? '&#128184; Sweep&amp;Go is billing less' : '&#128200; Sweep&amp;Go is billing more') + ': their subscription was replaced on ' + esc(bonusFmt(c.date)) + ' and went from $' + c.was + ' to $' + c.now + ' a month (' + (c.drop ? '&minus;' : '+') + '$' + c.diff + ').' +
+    '<div style="font-weight:400;margin-top:3px;">' + (c.drop ? 'Put their price back in Sweep&amp;Go and this clears on the next sync.' : 'Check that is the price they agreed to.') +
+    ' <button class="pc-ok" onclick="priceChangeOk(\'' + jq(l.id) + '\')" style="background:none;border:none;color:inherit;font-size:12px;text-decoration:underline;cursor:pointer;padding:0;">The new price is right</button></div></div>';
+}
 function readyRow(l){
   if (!firstVisitPending(l)) return '';
   var fu = fuParse(l.crmnotes), miss = readyMissing(l), warn = readyWarn(l), d = smsDigits(l);
@@ -834,6 +862,7 @@ function nextStep(l, fu){
   var st = l.status || 'new', red = '#c0392b', amber = '#b45309', green = '#0F6E56', grey = '#707070';
   var todayK = new Date().toISOString().slice(0, 10);
   if (readyWarn(l)) return { t: 'First visit ' + shortDay(fu.sd) + ': no ' + readyMissing(l).join(' or ') + ' yet', c: red };
+  var pcn = priceChange(l); if (pcn && pcn.drop) return { t: 'Sweep&Go price dropped $' + pcn.was + ' \u2192 $' + pcn.now + ': fix it there', c: red };
   if (st === 'closed'){
     if (fu.ow) return { t: '$' + fu.ow + ' behind on payment', c: red };
     if (isPaused(l)) return { t: 'Paused in Sweep&Go', c: grey };
@@ -1029,7 +1058,7 @@ function numbersOpen(){
    that was already live looked as if it had not worked. BUILD is stamped
    into this file and into version.json by tools/stamp-assets.py; when the
    two differ, a bar across the top offers the reload. */
-var BUILD = 'c17fb8da';
+var BUILD = '1c29b421';
 function checkBuild(){
   try {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; })
@@ -2274,13 +2303,13 @@ function fuParseRaw(crmnotes){
   // cx/cxr = cancelled on (date) and why. dr = why they said no, as a tag.
   // rb/rw = who referred them, and the date their referrer got the reward.
   var m = { date: '', att: 0, attDate: '', t1: '', cd: '', sd: '', qs: '', ic: '', src: '', sid: '', rv: '', qa: '', wb: '', mr: '',
-            lb: '', cx: '', cxr: '', dr: '', rb: '', rw: '', rf: '', day: '', sv: '', em: '', noem: '', ll: '', sgid: '', pz: '', et: '', hh: '', sgc: '', qp: '', fe: '', we: '', pm: '', os: '', ss: '', aka: '', cm: '', pr: '', cf: '', wk: '', lr: '', rt: '', an: '', ng: '', ou: '', pl: '', ri: '', np: '', qc: '', sc: '', pp: '', be: '', cc: '', ta: '', cr: '', text: '' };
+            lb: '', pc: '', pcx: '', cx: '', cxr: '', dr: '', rb: '', rw: '', rf: '', day: '', sv: '', em: '', noem: '', ll: '', sgid: '', pz: '', et: '', hh: '', sgc: '', qp: '', fe: '', we: '', pm: '', os: '', ss: '', aka: '', cm: '', pr: '', cf: '', wk: '', lr: '', rt: '', an: '', ng: '', ou: '', pl: '', ri: '', np: '', qc: '', sc: '', pp: '', be: '', cc: '', ta: '', cr: '', text: '' };
   // rf = the referral code the site saw (/?ref=code): a customer's own link.
   // day = the weekday this customer is serviced (mon..sun). sv = the save
   // offer made before the account closed: a date, or skip.
   // em = promotions emailed, tag@date, comma-separated. noem = asked not to be emailed.
   // ll = lat,lng from Sweep&Go's dispatch board; sgid = their client id. Both written by the nightly sync.
-  var re = /^\[(FU|ATT|TX|T1|CD|SD|QS|IC|SRC|SID|RV|QA|WB|WC|MR|CXR|CX|DR|RB|RW|TM|CAMP|AD|OW|BY|RF|DAY|SV|EM|NOEM|LL|SGID|PZ|ET|HH|SGC|QP|FE|WE|PM|OS|SS|AKA|CM|PR|CF|WK|LR|RT|AN|NG|OU|PL|RI|SC|PP|BE|NP|QC|CC|TA|CR|LB):([^\]]*)\]\s*/;
+  var re = /^\[(FU|ATT|TX|T1|CD|SD|QS|IC|SRC|SID|RV|QA|WB|WC|MR|CXR|CX|DR|RB|RW|TM|CAMP|AD|OW|BY|RF|DAY|SV|EM|NOEM|LL|SGID|PZ|ET|HH|SGC|QP|FE|WE|PM|OS|SS|AKA|CM|PR|CF|WK|LR|RT|AN|NG|OU|PL|RI|SC|PP|BE|NP|QC|CC|TA|CR|LB|PCX|PC):([^\]]*)\]\s*/;
   var hit;
   while ((hit = s.match(re))){
     if (hit[1] === 'FU') m.date = hit[2];
@@ -2338,6 +2367,8 @@ function fuParseRaw(crmnotes){
     else if (hit[1] === 'NP') m.np = hit[2];
     else if (hit[1] === 'CC') m.cc = hit[2];                                 // card on file in Sweep&Go, date ticked
     else if (hit[1] === 'TA') m.ta = hit[2];
+    else if (hit[1] === 'PC') m.pc = hit[2];                                 // Sweep&Go replaced their subscription at another price: was>now@date (written by the sync)
+    else if (hit[1] === 'PCX') m.pcx = hit[2];                               // the office said that change is right
     else if (hit[1] === 'LB') m.lb = hit[2];                                 // litter box exchange: boxes@weekly|biweekly, @b for name-brand litter
     else if (hit[1] === 'CR') m.cr = hit[2];                                 // customer review: drop~date or raise~date                                 // Terms accepted in Sweep&Go, date ticked                                 // neighbor promo texted, date
     else if (hit[1] === 'RI') m.ri = hit[2];                                 // referral link emailed, date
@@ -2392,7 +2423,7 @@ function fuCompose(m){
          (m.fe ? m.fe.split(',').map(function(x){ return '[FE:' + x + '] '; }).join('') : '') +
          (m.we ? m.we.split(',').map(function(x){ return '[WE:' + x + '] '; }).join('') : '') +
          (m.pm ? '[PM:' + m.pm + '] ' : '') +
-         (m.os ? '[OS:' + m.os + '] ' : '') + (m.ss ? '[SS:' + m.ss + '] ' : '') + (m.aka ? '[AKA:' + m.aka + '] ' : '') + (m.lb ? '[LB:' + m.lb + '] ' : '') + (m.cm ? '[CM:' + m.cm + '] ' : '') + (m.pr ? '[PR:' + m.pr + '] ' : '') + (m.cf ? '[CF:' + m.cf + '] ' : '') + (m.wk ? '[WK:' + m.wk + '] ' : '') + (m.lr ? '[LR:' + m.lr + '] ' : '') + (m.rt ? '[RT:' + m.rt + '] ' : '') + (m.an ? '[AN:' + m.an + '] ' : '') + (m.ng ? '[NG:' + m.ng + '] ' : '') + (m.ou ? '[OU:' + m.ou + '] ' : '') + (m.pl ? '[PL:' + m.pl + '] ' : '') + (m.ri ? '[RI:' + m.ri + '] ' : '') + (m.np ? '[NP:' + m.np + '] ' : '') + (m.qc ? '[QC:' + m.qc + '] ' : '') + (m.cc ? '[CC:' + m.cc + '] ' : '') + (m.ta ? '[TA:' + m.ta + '] ' : '') + (m.cr ? '[CR:' + m.cr + '] ' : '') + (m.sc ? '[SC:' + m.sc + '] ' : '') + (m.pp ? '[PP:' + m.pp + '] ' : '') + (m.be ? '[BE:' + m.be + '] ' : '') + (m.text || '');
+         (m.os ? '[OS:' + m.os + '] ' : '') + (m.ss ? '[SS:' + m.ss + '] ' : '') + (m.aka ? '[AKA:' + m.aka + '] ' : '') + (m.lb ? '[LB:' + m.lb + '] ' : '') + (m.pc ? '[PC:' + m.pc + '] ' : '') + (m.pcx ? '[PCX:' + m.pcx + '] ' : '') + (m.cm ? '[CM:' + m.cm + '] ' : '') + (m.pr ? '[PR:' + m.pr + '] ' : '') + (m.cf ? '[CF:' + m.cf + '] ' : '') + (m.wk ? '[WK:' + m.wk + '] ' : '') + (m.lr ? '[LR:' + m.lr + '] ' : '') + (m.rt ? '[RT:' + m.rt + '] ' : '') + (m.an ? '[AN:' + m.an + '] ' : '') + (m.ng ? '[NG:' + m.ng + '] ' : '') + (m.ou ? '[OU:' + m.ou + '] ' : '') + (m.pl ? '[PL:' + m.pl + '] ' : '') + (m.ri ? '[RI:' + m.ri + '] ' : '') + (m.np ? '[NP:' + m.np + '] ' : '') + (m.qc ? '[QC:' + m.qc + '] ' : '') + (m.cc ? '[CC:' + m.cc + '] ' : '') + (m.ta ? '[TA:' + m.ta + '] ' : '') + (m.cr ? '[CR:' + m.cr + '] ' : '') + (m.sc ? '[SC:' + m.sc + '] ' : '') + (m.pp ? '[PP:' + m.pp + '] ' : '') + (m.be ? '[BE:' + m.be + '] ' : '') + (m.text || '');
 }
 function removeLead(id){
   var l = leads.filter(function(x){ return x.id === id; })[0];
@@ -10089,7 +10120,7 @@ function cardHtml(l){
         '<br><span class="price">' + esc(String(l.price || '').indexOf('$') >= 0 ? l.price : (priceLabel(l) || l.price || '')) + '</span>' +
         (l.honored ? ' &middot; honored until ' + esc(honoredText(l.honored)) : '') +
         (l.notes ? '<br>&#128172; Customer note: ' + esc(l.notes) : '') +
-      '</div>' + srcChip + refChip + bestRow + icChip + azBadge + feLine + weLine + pmRow + dmRow + cmRow + rjRow + prRow + autoRows + sdBadge + readyRow(l) + acctRow(l) + litterRow(l) + attLine + fuBadge + ageBadge + owedRow + expRow + wcRow + rvRow + whyRow + cxRow + saveRow +
+      '</div>' + srcChip + refChip + bestRow + icChip + azBadge + feLine + weLine + pmRow + dmRow + cmRow + rjRow + prRow + autoRows + sdBadge + priceChangeRow(l) + readyRow(l) + acctRow(l) + litterRow(l) + attLine + fuBadge + ageBadge + owedRow + expRow + wcRow + rvRow + whyRow + cxRow + saveRow +
       '<div class="stbtns">' + STATUSES.filter(function(s){
         // "Cancelled" is a thing that happens to a customer, not a lead
         return s.k !== 'cancelled' || st === 'closed' || st === 'cancelled';

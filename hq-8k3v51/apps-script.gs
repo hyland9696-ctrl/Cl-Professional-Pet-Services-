@@ -731,7 +731,7 @@ function doPost(e) {
   }
   if (body.action === 'sgsubs') {
     var meB = can_(body.key, 'sgsubs'); if (!meB || meB.role !== 'owner') return json_({ok:false, error:'bad pin'});
-    try { return json_(sgSubsRecent_()); } catch (eB) { return json_({ok:false, error:String(eB && eB.message || eB).slice(0, 200)}); }
+    try { return json_(sgSubsRecent_(body)); } catch (eB) { return json_({ok:false, error:String(eB && eB.message || eB).slice(0, 200)}); }
   }
   if (body.action === 'sgshape') {
     var meS = can_(body.key, 'sgshape'); if (!meS || meS.role !== 'owner') return json_({ok:false, error:'bad pin'});
@@ -1014,9 +1014,10 @@ function sgStartDate_(oldCd, sub) {
    ALL of that customer's subscriptions side by side (status, dates, plan,
    price) and whatever date fields Sweep&Go keeps on the record. One request
    to Sweep&Go's subscriptions list; nothing is written. */
-function sgSubsRecent_() {
+function sgSubsRecent_(body) {
   var subs = sgAll_('/api/v2/subscriptions', 'subscriptions');
-  var cut = new Date(Date.now() - 4 * 86400000).toISOString().slice(0, 10), by = {};
+  var days = Math.min(60, Math.max(1, parseInt(body && body.days, 10) || 4));
+  var cut = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10), by = {};
   subs.forEach(function(x) { var k = String(x.client_email || '').trim().toLowerCase() || 'n:' + sgNorm_(x.client_name); (by[k] = by[k] || []).push(x); });
   var dateKeys = {}; subs.slice(0, 40).forEach(function(x) { Object.keys(x).forEach(function(k) { if (/date|_at$|created|updated|period|start|end/i.test(k)) dateKeys[k] = 1; }); });
   var out = [];
@@ -1025,7 +1026,27 @@ function sgSubsRecent_() {
     out.push({ name: String(by[k][0].client_name || ''), subs: by[k].map(function(x) { var o = { status: x.status, plan: x.frequency || x.service_plan, price: x.price, name: x.name };
       Object.keys(dateKeys).forEach(function(d) { if (x[d] != null && x[d] !== '') o[d] = String(x[d]).slice(0, 19); }); return o; }) });
   });
-  return { ok:true, total: subs.length, since: cut, dateFields: Object.keys(dateKeys), customers: out.slice(0, 60) };
+  // every live subscription, to square Sweep&Go's own count with the tracker's
+  var live = subs.filter(function(x) { return /^(active|paused)$/i.test(String(x.status || '')); }).map(function(x) {
+    return { name: String(x.client_name || x.commercial_client || ''), status: String(x.status || ''), plan: x.frequency || x.service_plan || '', price: x.price, what: String(x.name || x.pricing_plan || ''), commercial: !!(x.commercial_client || x.commercial_location), start: String(x.start_date || '').slice(0, 10) }; });
+  return { ok:true, total: subs.length, since: cut, dateFields: Object.keys(dateKeys), customers: out.slice(0, 80), live: live };
+}
+/* A replaced subscription at a different price. Moving a customer to another
+   day or tech in Sweep&Go closes their subscription and opens a new one, and
+   on 24 Dec 2026 eleven of those came back at Sweep&Go's standard price
+   in place of the customer's own ($82 became $55): about $227 a month, found
+   by hand four days later. Now every sync says so on the card as
+   [PC:was>now@date], for a subscription replaced in the last 60 days. The
+   office fixes it in Sweep&Go, or ticks that the new price is right. */
+function sgPriceChange_(hist, today) {
+  if (!hist || !hist.length) return '';
+  var cur = hist.filter(function(h) { return h.a && h.s; }).sort(function(a, b) { return a.s < b.s ? 1 : -1; })[0]; if (!cur) return '';
+  var now = today || new Date().toISOString().slice(0, 10);
+  if ((new Date(now) - new Date(cur.s)) / 86400000 > 60) return '';
+  // what it replaced: the ended subscription that ran at least a day and ended within a week of the new one starting
+  var prev = hist.filter(function(h) { return !h.a && h.e && h.s && h.e > h.s && Math.abs((new Date(cur.s) - new Date(h.e)) / 86400000) <= 7; }).sort(function(a, b) { return a.e < b.e ? 1 : -1; })[0];
+  if (!prev || Math.abs(prev.m - cur.m) < 1) return '';
+  return Math.round(prev.m) + '>' + Math.round(cur.m) + '@' + cur.s;
 }
 function sgSetMarkers_(notes, set) {
   var s = String(notes || '');
@@ -1094,6 +1115,8 @@ function sgSync(dry) {
       var plan = sgPlan_(s.frequency || s.service_plan);
       if (isDeo) { if (active) b.deo += sgMonthly_(s, plan || b.plan || 'weekly'); return; }
       if (!b.anyStart || (s.start_date && s.start_date < b.anyStart)) b.anyStart = s.start_date || b.anyStart;
+      // every subscription this customer has had, so a replaced one can be compared with what replaced it
+      (b.hist = b.hist || []).push({ a: active, s: String(s.start_date || '').slice(0, 10), e: String(s.canceled_at || s.end_date || '').slice(0, 10), m: sgMonthly_(s, plan) });
       if (active || !b.active) {
         if (active) { b.active = true; b.paused = /paused/i.test(String(s.status)); if (b.paused || s.pause_start_date) b.pause = String(s.pause_start_date || '').slice(0, 10) + '~' + String(s.pause_end_date || '').slice(0, 10); }
         b.plan = plan || b.plan; b.monthly = sgMonthly_(s, plan); b.dogs = String(s.number_of_dogs || b.dogs || '');
@@ -1135,7 +1158,7 @@ function sgSync(dry) {
       var price = total ? '$' + total + '/mo' + (deo ? ' (includes $' + Math.round(deo) + ' deodorize)' : '') : '';
       var offSchedule = c.off_schedule === true || c.off_schedule === 1 || c.off_schedule === '1';
       var oldCd = latest[id] && latest[id].row >= 0 ? (String(data[latest[id].row][HEADERS.indexOf('crmnotes')] || '').match(/\[CD:(\d{4}-\d{2}-\d{2})\]/) || [])[1] || '' : '';
-      var set = { DAY: sgDayKeys_(c.service_days), CD: sgStartDate_(oldCd, sub), SGID: String(c.client || ''), PZ: (sub && sub.paused && sub.pause) ? sub.pause : '',
+      var set = { DAY: sgDayKeys_(c.service_days), CD: sgStartDate_(oldCd, sub), PC: sgPriceChange_(sub && sub.hist), SGID: String(c.client || ''), PZ: (sub && sub.paused && sub.pause) ? sub.pause : '',
                   OS: active && offSchedule ? '1' : '',                                                   // Sweep&Go's own "off schedule" flag
                   SS: active && (!sub || !sub.active || noSub[c.client]) ? 'none' : '' };                  // active client, no live subscription
       // a quoted price still waiting to be set in Sweep&Go: clear the reminder once their price matches
