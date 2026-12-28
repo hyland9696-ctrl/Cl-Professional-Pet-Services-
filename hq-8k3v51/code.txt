@@ -926,6 +926,9 @@ function sgFetch_(path, method, payload) {
   if (left() <= 0) throw new Error('out of time before ' + path.split('?')[0]);
   if (SG_CALLS.length >= SG_PER_MIN) { var hold = SG_CALLS[0] + 60000 - now; if (hold > left()) throw new Error('out of time before ' + path.split('?')[0]); if (hold > 0) Utilities.sleep(hold); SG_CALLS.shift(); }
   SG_CALLS.push(Date.now());
+  // Sweep&Go has told us to stay away for a while (its daily allowance is used up): do not knock again until then
+  var hold0 = 0; try { hold0 = parseInt(CacheService.getScriptCache().get('sg_wait_until'), 10) || 0; } catch (e0) {}
+  if (hold0 > Date.now()) throw new Error('Sweep&Go 429 (rate limit, asks for ' + Math.round((hold0 - Date.now()) / 1000) + 's) on ' + path.split('?')[0]);
   var waits = [15, 30, 60], r, code;
   for (var i = 0; ; i++) {
     r = UrlFetchApp.fetch(SG_BASE + path, opts); code = r.getResponseCode();
@@ -933,6 +936,7 @@ function sgFetch_(path, method, payload) {
     var after = 0; try { after = parseInt((r.getAllHeaders() || {})['Retry-After'], 10) || 0; } catch (e) {}
     var wait = Math.min(Math.max(after, waits[i]), 90) * 1000;
     // told to wait longer than a run can, or longer than this run has left: say so now instead of sleeping
+    if (after > 300) { try { CacheService.getScriptCache().put('sg_wait_until', String(Date.now() + after * 1000), Math.min(21600, after)); } catch (e9) {} }   // remembered, so the next calls do not spend themselves finding out again
     if (after > 120 || wait > left() - 5000) throw new Error('Sweep&Go 429 (rate limit' + (after ? ', asks for ' + after + 's' : '') + ') on ' + path.split('?')[0]);
     Utilities.sleep(wait);
   }
@@ -1131,13 +1135,23 @@ function sgSync(dry) {
     var noSub = {}; try { sgAll_('/api/v1/clients/active_no_subscription').forEach(function(c) { if (c.client) noSub[c.client] = 1; }); } catch (e2b) {}
     // what each customer is actually invoiced each month, from the last billing pull
     var lastInv = {}; try { lastInv = sgLastInvoices_(); } catch (e2c) {}
-    var today = new Date().toISOString().slice(0, 10), appended = [];
+    var today = new Date().toISOString().slice(0, 10), appended = [], liveCard = {};
     clients.forEach(function(c) {
       var phone = sgDigits_(c.cell_phone) || sgDigits_(c.home_phone), email = String(c.email || '').trim().toLowerCase();
       var name = (String(c.first_name || '') + ' ' + String(c.last_name || '')).trim();
       var id = (phone && byPhone[phone]) || (email && byMail[email]) || byName[sgNorm_(name)] || (phone ? 'p' + phone : 'sg' + String(c.client || sgNorm_(name)).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 20));
       var sub = subBy[email] || subBy['n:' + sgNorm_(name)] || null;
-      var active = String(c.status || '').toLowerCase() === 'active' && !c.one_time_client;
+      /* Who is a customer. This read only Sweep&Go's client record, and two
+         things went wrong with that (28 Dec 2026, Sweep&Go showing 120 live
+         subscriptions against 117 in the tracker). A person with a live
+         subscription whose client record says inactive was filed under
+         cancelled while still being serviced and billed; a live subscription
+         now counts whatever the client record says. And a person with two
+         client records, an old inactive one and the live one, was set active
+         by the first and cancelled again by the second, every sync; once the
+         live record has spoken for a card, an inactive one is ignored. */
+      var active = (String(c.status || '').toLowerCase() === 'active' && !c.one_time_client) || !!(sub && sub.active);
+      if (active) liveCard[id] = 1; else if (liveCard[id]) { summary.twoRecords = (summary.twoRecords || 0) + 1; return; }
       var status = active ? 'closed' : 'cancelled';
       // somebody inactive who never had a plan is not a former customer
       if (!active && !sub && !latest[id]) { summary.skippedNeverStarted++; return; }
@@ -1782,11 +1796,18 @@ function sgHook_(word, e) {
       if (topic0) UrlFetchApp.fetch('https://ntfy.sh/' + encodeURIComponent(topic0), { method: 'post', contentType: 'text/plain; charset=utf-8', payload: who + ' just signed up in Sweep&Go (' + ev + '). The tracker picks them up within minutes.', headers: { 'Title': 'New sign-up in Sweep&Go', 'Tags': 'tada', 'Click': 'https://www.clpropetservices.com/hq-8k3v51/' }, muteHttpExceptions: true });
     } catch (e4) {}
   }
-  // a change worth syncing for, at most once every ten minutes
+  /* A change worth syncing for. This used to run a whole sync at most every
+     ten minutes, and Sweep&Go pings on every finished visit: on a working
+     day that was dozens of full syncs, each one twenty-odd requests, until
+     Sweep&Go's allowance for the day ran out and the tracker was shut out
+     for hours (24, 26 and 28 Dec 2026). Now: a client or subscription
+     change syncs at most once an hour; everything else (visits done,
+     invoices, payments) at most once every four hours. The 4am sync and
+     the Sync now button are as they were. */
   if (!/^(notification|staff|payroll|dog|organization)/.test(ev)) {
     try {
-      var cache = CacheService.getScriptCache();
-      if (!cache.get('sg_sync_soon')) { cache.put('sg_sync_soon', '1', 600); sgSync(); }
+      var cache = CacheService.getScriptCache(), urgent = /client|subscription|onboard/i.test(ev);
+      if (!cache.get(urgent ? 'sg_sync_hour' : 'sg_sync_slow') && !cache.get('sg_wait_until')) { cache.put('sg_sync_hour', '1', 3600); cache.put('sg_sync_slow', '1', 14400); sgSync(); }
     } catch (e3) {}
   }
   return { ok:true, event: ev };

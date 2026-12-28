@@ -13,6 +13,9 @@ ok('a higher price is written too', f([{ a:false, s:'2025-05-01', e:'2026-12-24'
 ok('the same price, no earlier subscription, and a customer coming back months later are not flagged', f([{ a:false, s:'2026-10-01', e:'2026-12-24', m:65 }, { a:true, s:'2026-12-24', e:'', m:65 }], T) === '' && f([{ a:true, s:'2026-12-20', e:'', m:85 }], T) === '' && f([{ a:false, s:'2026-01-01', e:'2026-03-01', m:85 }, { a:true, s:'2026-12-24', e:'', m:55 }], T) === '' && f(null, T) === '');
 ok('and it stops being said 60 days after the change', f(keri, '2027-03-15') === '');
 ok('the sync writes it on the card with the other Sweep&Go markers', /PC: sgPriceChange_\(sub && sub\.hist\)/.test(gs) && /\(b\.hist = b\.hist \|\| \[\]\)\.push\(/.test(gs));
+ok('a live subscription makes a customer active whatever the client record says, and an old inactive record cannot cancel a card the live record already spoke for', /\|\| !!\(sub && sub\.active\);/.test(gs) && /if \(active\) liveCard\[id\] = 1; else if \(liveCard\[id\]\) \{[^}]*return; \}/.test(gs));
+ok('a finished visit no longer sets off a full sync every ten minutes: once an hour for client changes, every four hours otherwise, and never while Sweep&Go says to wait', !/sg_sync_soon/.test(gs) && /cache\.put\('sg_sync_hour', '1', 3600\); cache\.put\('sg_sync_slow', '1', 14400\)/.test(gs) && /!cache\.get\('sg_wait_until'\)/.test(gs));
+ok('a long wait asked for by Sweep&Go is remembered, so later calls do not spend themselves asking again', /put\('sg_wait_until', String\(Date\.now\(\) \+ after \* 1000\)/.test(gs) && /if \(hold0 > Date\.now\(\)\) throw/.test(gs));
 ok('the owner can ask for a wider look at recent subscriptions, and for every live one', /parseInt\(body && body\.days, 10\) \|\| 4/.test(gs) && /live: live/.test(gs));
 
 (async () => {
