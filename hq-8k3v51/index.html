@@ -1029,7 +1029,7 @@ function numbersOpen(){
    that was already live looked as if it had not worked. BUILD is stamped
    into this file and into version.json by tools/stamp-assets.py; when the
    two differ, a bar across the top offers the reload. */
-var BUILD = '3c8269c8';
+var BUILD = 'c17fb8da';
 function checkBuild(){
   try {
     fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.ok ? r.json() : null; })
@@ -6316,10 +6316,31 @@ function riskList(){
     if (isPaused(l)){ why.push('paused' + (pauseOf(l).to ? ' until ' + pauseOf(l).to : '')); score += 1; }
     if (fu.sv && fu.sv !== 'skip'){ why.push('save offer out ' + fu.sv); score += 2; }
     var rj = recentJobs(l); if (rj && rj.length >= 2 && rj[0].skip && rj[1].skip && rj[0].skip === rj[1].skip){ why.push('skipped twice running: ' + rj[0].skip); score += 2; }
-    if (score >= 2) out.push({ l: l, why: why, score: score });
+    if (score >= 2) out.push({ l: l, why: why, score: score, owed: sig.owed && sig.owed.owed >= 50 ? sig.owed : null, declining: sig.declining || null, behind: fu.ow || '' });
   });
   out.sort(function(a, b){ return b.score - a.score; });
   return out;
+}
+/* The text for someone on the At risk list. Jesse, 28 Dec 2026: "make it so
+   that the text message lets them know how far behind they are and that we
+   will have to stop service for them next month." Money owed or a failing
+   card gets the amount, since when, the way to pay, and the month service
+   stops. Anyone here for another reason (skips, a pause) gets the plain
+   check-in. */
+function riskText(r){
+  var first = String(r.l.name || '').trim().split(' ')[0] || 'there', hi = 'Hi ' + first + ", it's Jesse with CL Professional Pet Services. ";
+  var day = function(iso){ var d = new Date(String(iso).slice(0, 10) + 'T12:00:00'); return isNaN(d) ? '' : d.toLocaleDateString('en-US', { month: 'long', day: 'numeric' }); };
+  var nx = new Date(); nx.setDate(1); nx.setMonth(nx.getMonth() + 1); var month = nx.toLocaleDateString('en-US', { month: 'long' });
+  var link = payLink(), pay = link ? ' You can update your card or pay here: ' + link + ' .' : ' You can update your card or pay in your Sweep&Go client account.';
+  var end = ' If this is not taken care of, we will have to stop service in ' + month + '. Any questions, reply here or call me at (636) 375-4342. Thank you!';
+  if (r.owed){
+    var n = r.owed.n || 0, since = day(r.owed.oldest);
+    return hi + 'Our records show your account is ' + money(r.owed.owed) + ' behind' + (since ? ', going back to ' + since : '') + (n > 1 ? ' (' + n + ' unpaid invoices)' : '') + '.' +
+      (r.declining ? ' The card on file has been declining' + (day(r.declining.when) ? ' since ' + day(r.declining.when) : '') + '.' : '') + pay + end;
+  }
+  if (r.behind) return hi + 'Our records show your account is $' + r.behind + ' behind.' + pay + end;
+  if (r.declining) return hi + 'The card on file for your yard service has been declining' + (day(r.declining.when) ? ' since ' + day(r.declining.when) : '') + ', so your latest invoice has not gone through.' + pay + end;
+  return hi + "Just checking in - is everything still working for you with the yard? If anything needs changing, the day, the plan, the card on file, just reply here and I'll sort it.";
 }
 function renderRisk(){
   var box = document.getElementById('risk'); if (!box) return;
@@ -6329,13 +6350,13 @@ function renderRisk(){
     box.innerHTML = h + '<div style="font-size:12.5px;color:#9aa5a0;">' + (billing || jobsData ? 'Nobody is showing two warning signs at once.' : 'Fills in once Sweep&Go is synced: a failing card, money owed, skipped visits, a pause, or a save offer already out.') + '</div>';
     return;
   }
-  h += '<div style="font-size:11.5px;color:#707070;margin-bottom:8px;">A failing card, money owed, skipped visits, a pause, an open save offer. Two or more and they are here, worst first. A text today beats a cancellation next week.</div>' +
+  h += '<div style="font-size:11.5px;color:#707070;margin-bottom:8px;">A failing card, money owed, skipped visits, a pause, an open save offer. Two or more and they are here, worst first. The text for anyone behind names the amount, since when, and that service stops next month if it is not paid.</div>' +
     list.slice(0, 15).map(function(r){
       var first = String(r.l.name || '').trim().split(' ')[0] || 'there', d = String(r.l.phone || '').replace(/\D/g, ''); if (d.length === 10) d = '1' + d;
-      var body = 'Hi ' + first + ", it's Jesse with CL Professional Pet Services. Just checking in - is everything still working for you with the yard? If anything needs changing, the day, the plan, the card on file, just reply here and I'll sort it.";
+      var body = riskText(r), money2 = !!(r.owed || r.behind || r.declining);
       return '<div style="padding:7px 0;border-top:1px solid #f3f5f4;font-size:12.5px;">' +
         '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;"><a href="#card-' + esc(r.l.id) + '" onclick="jumpToLead(\'' + esc(r.l.id) + '\');return false;" style="color:#0F6E56;font-weight:700;text-decoration:none;">' + esc(r.l.name || '(no name)') + '</a>' +
-        (d ? '<a href="sms:' + esc(d) + '?&body=' + encodeURIComponent(body).replace(/'/g, '%27') + '" onclick="textLead(\'' + esc(r.l.id) + '\')" style="display:inline-block;background:#188663;color:#fff;border-radius:8px;padding:6px 10px;font-size:11.5px;font-weight:700;text-decoration:none;white-space:nowrap;">&#128172; Check in</a>' : '') + '</div>' +
+        (d ? '<a href="sms:' + esc(d) + '?&body=' + encodeURIComponent(body).replace(/'/g, '%27') + '" onclick="textLead(\'' + esc(r.l.id) + '\')" style="display:inline-block;background:#188663;color:#fff;border-radius:8px;padding:6px 10px;font-size:11.5px;font-weight:700;text-decoration:none;white-space:nowrap;" class="risk-text">&#128172; ' + (money2 ? 'Text: past due' : 'Check in') + '</a>' : '') + '</div>' +
         '<div style="color:#b45309;margin-top:2px;">' + r.why.map(esc).join(' &middot; ') + '</div>' + saveCallRow(r.l, r.why) + '</div>'; }).join('');
   box.innerHTML = h;
 }
