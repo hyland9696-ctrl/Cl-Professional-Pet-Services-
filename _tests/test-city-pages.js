@@ -17,7 +17,7 @@ const gen = fs.readFileSync(path.join(ROOT, 'tools', 'city-pages.py'), 'utf8');
 // and the first version of this regex stopped at it and silently skipped that city
 const CITIES = [...gen.matchAll(/\('([a-z-]+)',\s*(?:"([^"]+)"|'([^']+)'),\s*'([A-Z]{2})',\s*'(\d{5})'/g)]
   .map(m => ({ slug: m[1], name: m[2] || m[3], state: m[4], zip: m[5] }));
-ok('the generator lists all thirty-two cities (O\'Fallon included)', CITIES.length === 32 && CITIES.some(c => c.slug === 'ofallon'), CITIES.map(c => c.slug).join(' '));
+ok('the generator lists all forty-eight cities (O\'Fallon included)', CITIES.length === 48 && CITIES.some(c => c.slug === 'ofallon'), CITIES.map(c => c.slug).join(' '));
 
 ok('the generator says every page is in step with the list', (() => {
   try { execFileSync('python3', [path.join(ROOT, 'tools', 'city-pages.py'), '--check'], { stdio: 'pipe' }); return true; }

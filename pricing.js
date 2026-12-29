@@ -32,6 +32,11 @@ var CLPPS_PRICING = {
      until 2028, and both live on the lead, not here. The older comments
      in the ZIP table still say Value and Core where they explain why a
      ZIP sat where it did. */
+  /* Premium added the same day, on Jesse's go: 63011 Ballwin ($124k, a hair
+     under the $125k line, as Sunset Hills is), 63105 Clayton ($116k, high
+     house values), 63073 St. Albans (gated, and a long drive), 63025
+     Eureka (~$110k, far out) and 63368 O'Fallon / Dardenne Prairie (it sits
+     between 63367 and 63304, both Premium). New quotes only. */
   tiers: { Standard: 1.00, Premium: 1.10 },
   eowFactor: 0.82,           // every other week = base × ZIP tier × 0.82 (under weekly again)
   twiceWeeklyFactor: 1.80,   // weekly x2, less the 10% multi-visit discount
@@ -104,12 +109,13 @@ var CLPPS_PRICING = {
     { date: '2026-12-26', what: 'Commercial station service published: $12 a station weekly, $20 every other week, $60 a visit minimum' },
     { date: '2026-12-23', what: 'Litter box exchange added: $20 a visit weekly, $25 every other week, $10 each extra pan' },
     { date: '2026-11-09', what: 'Every other week back under weekly: base × tier × 0.82 (the 2-8 Sep prices), from weekly + $10' },
-    { date: '2026-12-29', what: 'Two price levels only: every Value and Core ZIP is Standard, and an unlisted ZIP is Premium' }
+    { date: '2026-12-29', what: 'Two price levels only: every Value and Core ZIP is Standard, and an unlisted ZIP is Premium' },
+    { date: '2026-12-29', what: 'Premium added: 63011 Ballwin, 63105 Clayton, 63073 St. Albans, 63025 Eureka, 63368 O\'Fallon / Dardenne Prairie' }
   ],
   zips: {
     '63376':'Standard','63301':'Standard','63303':'Standard','63304':'Premium',
-    '63366':'Standard','63368':'Standard','63385':'Premium','63367':'Premium',
-    '63017':'Premium','63011':'Standard','63021':'Standard','63031':'Standard',
+    '63366':'Standard','63368':'Premium','63385':'Premium','63367':'Premium',
+    '63017':'Premium','63011':'Premium','63021':'Standard','63031':'Standard',
     '63033':'Standard','63034':'Standard','62025':'Premium','62026':'Standard',
     '62034':'Standard','62062':'Standard','62294':'Premium','62234':'Standard',
     '62002':'Standard','62010':'Standard','62040':'Standard','62035':'Premium',
@@ -154,7 +160,7 @@ var CLPPS_PRICING = {
     /* ---- Filled in Sep 2026 against median household income ----
        These were all quoting Value simply because nobody had listed them,
        not because anyone decided they were cheap. Income beside each. */
-    '63105':'Standard',  // Clayton              $116,439
+    '63105':'Premium',  // Clayton              $116,439
     '63119':'Standard',  // Webster Groves       $106,183
     '63144':'Standard',  // Brentwood            $104,438
     '63126':'Standard',  // Crestwood            $98,852
@@ -176,7 +182,7 @@ var CLPPS_PRICING = {
     '63013':'Standard','63014':'Standard','63015':'Standard','63037':'Standard',
     '63039':'Standard','63041':'Standard','63055':'Standard','63056':'Standard',
     '63060':'Standard','63061':'Standard','63068':'Standard','63072':'Standard',
-    '63073':'Standard','63077':'Standard','63079':'Standard','63080':'Standard',
+    '63073':'Premium','63077':'Standard','63079':'Standard','63080':'Standard',
     '63089':'Standard','63091':'Standard',
 
     /* ---- Filled in Oct 2026: every county we now get leads from ----
@@ -212,7 +218,7 @@ var CLPPS_PRICING = {
     '63087':'Standard',     // Valles Mines         rural
 
     // St. Louis County - the rest of it
-    '63025':'Standard',  // Eureka               est. ~$110k
+    '63025':'Premium',  // Eureka               est. ~$110k
     '63088':'Standard',      // Valley Park          est. ~$80k
     '63123':'Standard',      // Affton               $77,055
     '63044':'Standard',      // Bridgeton            $77,819

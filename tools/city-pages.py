@@ -54,7 +54,7 @@ CITIES = [
     ('chesterfield',     'Chesterfield',     'MO', '63017', 'St. Louis County',   True),
     ('wildwood',         'Wildwood',         'MO', '63038', 'St. Louis County',   True),
     ('ballwin',          'Ballwin',          'MO', '63011', 'St. Louis County',   False),
-    ('st-louis',         'St. Louis',        'MO', '63105', 'St. Louis County',   False),
+    ('st-louis',         'St. Louis',        'MO', '63109', 'St. Louis County',   False),   # 63109, a Standard city ZIP: 63105 is Clayton, Premium since Dec 2026, and has its own page
     ('pacific',          'Pacific',          'MO', '63069', 'Franklin County',    False),
     ('belleville-il',    'Belleville',       'IL', '62220', 'St. Clair County',   False),
     # Added Nov 2026: every town with customers on the books or a priced ZIP
@@ -76,11 +76,94 @@ CITIES = [
     ('ofallon-il',       "O'Fallon",         'IL', '62269', 'St. Clair County',   False),
     ('columbia-il',      'Columbia',         'IL', '62236', 'Monroe County',      True),
     ('waterloo-il',      'Waterloo',         'IL', '62298', 'Monroe County',      True),
+    # Added Dec 2026 (Jesse: "feel free to make more city pages ... better
+    # for SEO"): towns with a priced ZIP, most with a customer on the books,
+    # and no page of their own.
+    ('clayton',          'Clayton',          'MO', '63105', 'St. Louis County',   False),
+    ('webster-groves',   'Webster Groves',   'MO', '63119', 'St. Louis County',   False),
+    ('university-city',  'University City',  'MO', '63130', 'St. Louis County',   False),
+    ('oakville',         'Oakville',         'MO', '63129', 'St. Louis County',   False),
+    ('sunset-hills',     'Sunset Hills',     'MO', '63127', 'St. Louis County',   True),
+    ('town-and-country', 'Town and Country', 'MO', '63131', 'St. Louis County',   True),
+    ('ellisville',       'Ellisville',       'MO', '63011', 'St. Louis County',   False),
+    ('valley-park',      'Valley Park',      'MO', '63088', 'St. Louis County',   False),
+    ('festus',           'Festus',           'MO', '63028', 'Jefferson County',   False),
+    ('hillsboro',        'Hillsboro',        'MO', '63050', 'Jefferson County',   True),
+    ('imperial',         'Imperial',         'MO', '63052', 'Jefferson County',   False),
+    ('union',            'Union',            'MO', '63084', 'Franklin County',    False),
+    ('washington',       'Washington',       'MO', '63090', 'Franklin County',    False),
+    ('warrenton',        'Warrenton',        'MO', '63383', 'Warren County',      False),
+    ('glen-carbon-il',   'Glen Carbon',      'IL', '62034', 'Madison County',     False),
+    ('granite-city-il',  'Granite City',     'IL', '62040', 'Madison County',     False),
 ]
 
 # The hand-written part of a NEW page: two lead paragraphs that could only
 # be about that city. Existing pages keep whatever they already say.
 COPY = {
+    'clayton': [
+        "Clayton is the county seat, and behind the office towers it is a town of tight, well-kept lots: the streets off Wydown Boulevard, the DeMun neighborhood, and the blocks around Shaw Park. We already scoop in Clayton, so adding a yard here means a stop on a route that exists, not a special trip.",
+        "Yards here are small and close to the neighbors, which is exactly where a missed week shows and smells first. The form below prices a yard up to a quarter acre on the spot, and we haul everything away so nothing sits in your bin until trash day."
+    ],
+    'webster-groves': [
+        "Webster Groves is century homes, big old trees and dogs on every block, from Old Webster and Lockwood Avenue out to the streets around Webster University. It sits right beside Kirkwood on our south-county run.",
+        "Those trees matter to us: in the fall a Webster yard is under leaves, and waste hides. We work the whole yard on foot every visit rather than glancing from the gate, and the form below shows your price in under a minute for a yard up to a quarter acre."
+    ],
+    'university-city': [
+        "University City runs from the Delmar Loop west past Heman Park, and most of it is brick houses on modest fenced lots with an alley out back. That is a quick, clean stop for us, and it prices that way.",
+        "A small yard fills up fast with one dog, faster with two. Weekly keeps a U City yard usable all year; every other week is there for a single small dog. Put your ZIP in the form below and the price is on the screen straight away."
+    ],
+    'oakville': [
+        "Oakville is the south end of St. Louis County, the neighborhoods off Telegraph Road and Baumgartner between the Mississippi and the Meramec, down toward Bee Tree and Cliff Cave parks. We already have customers here.",
+        "Most Oakville yards are fenced subdivision lots under a quarter acre, so the price you see in the form below is the price you pay. We latch the gate behind us and send a photo of it closed after every visit."
+    ],
+    'sunset-hills': [
+        "Sunset Hills sits where Watson Road meets Lindbergh, around Laumeier Sculpture Park and down toward the Meramec. Lots here run larger and more wooded than in the towns around it.",
+        "The form below prices a yard up to a quarter acre instantly. A good many Sunset Hills lots are bigger than that, and for those we look at the property and send a real number within one business day, because the time on site is what we are pricing."
+    ],
+    'town-and-country': [
+        "Town and Country is acre lots along Clayton Road and Mason Road, backing up to Queeny Park. It sits between Chesterfield and Des Peres, both of which we already serve.",
+        "Almost nothing here is a quarter acre, so the honest answer is that most Town and Country yards get a hand-built quote. Fill in the form and we look at the lot and send a real price within one business day. If the dogs only use part of the property, tell us and we price that part."
+    ],
+    'ellisville': [
+        "Ellisville is the stretch of Manchester Road between Ballwin and Wildwood, around Bluebird Park and Clarkson Road. Our west-county run passes through it on the way to both.",
+        "These are family subdivisions with fenced yards and, more often than not, a dog or two that live outside half the day. The form below shows your price in under a minute for a yard up to a quarter acre, haul-away included."
+    ],
+    'valley-park': [
+        "Valley Park sits on the Meramec River along Highway 141, with Lone Elk Park on its edge. We already scoop here, between our Fenton and Manchester stops.",
+        "River-bottom yards stay wet after rain, and wet waste is the kind that gets tracked into the house. A regular visit keeps ahead of it. The form below prices your yard on the spot, up to a quarter acre."
+    ],
+    'festus': [
+        "Festus and its twin, Crystal City, are the heart of Jefferson County's river side, just off I-55. We have customers in Festus now and run down that way on a set day each week.",
+        "Because it is a long drive from our base in St. Peters, we keep Festus on one route day, so tell us on the form if a particular day will not work for you. The price shows instantly for a yard up to a quarter acre."
+    ],
+    'hillsboro': [
+        "Hillsboro is the Jefferson County seat, out Highway 21, and a yard here is as likely to be two acres as a town lot. We serve Hillsboro on the same day as the rest of our Jefferson County stops.",
+        "For a town lot the form below gives you a price straight away. For acreage, tell us roughly where the dogs go: we price the area they use, not the whole property, and send a real number within one business day."
+    ],
+    'imperial': [
+        "Imperial is northern Jefferson County along I-55, the subdivisions off Seckman Road and Old Lemay Ferry, near the Mastodon State Historic Site. It lies between our Arnold and Festus stops.",
+        "Most Imperial yards are fenced subdivision lots, which is the simplest job there is for us and the easiest to price. Put your ZIP and number of dogs in the form below and your monthly price is on the screen."
+    ],
+    'union': [
+        "Union is the Franklin County seat, where Highway 50 meets Highway 47. We already have customers in Union and come out this way on a set route day.",
+        "It is a long run from our base, so we keep Franklin County to one day a week, and that is what keeps the price sensible. The form below shows it for a yard up to a quarter acre; anything bigger gets a real quote within one business day."
+    ],
+    'washington': [
+        "Washington sits on the Missouri River at Highway 100 and Highway 47, with its old brick downtown above the riverfront. It is on the same Franklin County run as our Union and Pacific stops.",
+        "Older in-town lots here are small and easy; the newer subdivisions on the south side run a little bigger. Either way the form below prices a yard up to a quarter acre on the spot, and haul-away is included every visit."
+    ],
+    'warrenton': [
+        "Warrenton is the Warren County seat on I-70, the next stop west past Wentzville and Foristell, which our trucks already reach every week.",
+        "Tell us on the form whether you are in town or out on acreage. A town lot is priced instantly below; for a larger property we price the part the dogs use and send you a real number within one business day."
+    ],
+    'glen-carbon-il': [
+        "Glen Carbon sits right beside Edwardsville along Route 157 and Route 159, and it is the same trip across the river for us.",
+        "These are mostly newer subdivisions with fenced back yards. The form below shows your price for a yard up to a quarter acre, and every visit ends with the gate latched and a photo sent to you."
+    ],
+    'granite-city-il': [
+        "Granite City is just across the river in Madison County, the neighborhoods around Wilson Park and off Nameoki Road. We already scoop here.",
+        "Lots in Granite City are compact, so a visit is quick and a missed week is noticeable. Weekly is the plan most people pick; every other week suits one small dog. Your price is in the form below."
+    ],
     'lake-st-louis': [
         "Lake St. Louis is the far end of our St. Charles County routes, and we are there every week anyway - the trucks run out Highway 40 to Wentzville and back, so the Meadows, Hawk Ridge and the subdivisions along Lake Saint Louis Boulevard are on the way, not out of it.",
         "Lots here run bigger than in St. Peters, especially on the lake side and out toward Wyndgate. The form below prices a yard up to a quarter acre instantly; for anything larger we look at it properly and send a real number within a business day, because the time on site is what we are actually pricing."
@@ -90,7 +173,7 @@ COPY = {
         "Because so many Wildwood lots are well over a quarter acre, the honest thing to say up front is that most Wildwood yards get a hand-built quote. Fill in the form and we look at the lot and send a real price within a business day - no table, no guessing."
     ],
     'dardenne-prairie': [
-        "Dardenne Prairie sits between O'Fallon and Lake St. Louis, and our trucks cross it on the way to both. The subdivisions off Bryan Road, Hanley Road and Highway N are already on weekly routes, which is why we can price them the same as our home base in St. Peters.",
+        "Dardenne Prairie sits between O'Fallon and Lake St. Louis, and our trucks cross it on the way to both. The subdivisions off Bryan Road, Hanley Road and Highway N are already on weekly routes, so adding a yard here is a stop on a route we already run.",
         "Newer houses, fenced yards, young dogs with energy to burn - Dardenne Prairie is almost exactly what a weekly scoop was invented for. Most yards here are under a quarter acre, so the price you see online is the price."
     ],
     'creve-coeur': [
@@ -502,7 +585,7 @@ def hub_page():
     by_county = {}
     for slug, name, state, zip_, county, big in CITIES:
         by_county.setdefault(county, []).append((slug, name, state))
-    order = ['St. Charles County', 'St. Louis County', 'Jefferson County', 'Franklin County', 'Lincoln County', 'Madison County', 'St. Clair County', 'Monroe County']
+    order = ['St. Charles County', 'St. Louis County', 'Jefferson County', 'Franklin County', 'Lincoln County', 'Warren County', 'Madison County', 'St. Clair County', 'Monroe County']
     body = ['<h1>Pet Waste Removal Service Areas <span>across the St. Louis metro</span></h1>',
             '<p class="lead">We are based in St. Peters and run scheduled routes through St. Charles, St. Louis, Jefferson, Franklin, Warren and Lincoln counties in Missouri, and across the river through Madison, St. Clair and Monroe counties in Illinois. Every city below has its own page with local prices; every ZIP code we serve is listed underneath.</p>',
             '<div class="btns"><a class="cta big" href="/#quote">Get My Price Online</a><a class="btn2" href="tel:+16363754342">Call (636) 375-4342</a></div>']
