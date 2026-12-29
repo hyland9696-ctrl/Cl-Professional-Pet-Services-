@@ -107,7 +107,7 @@ COPY = {
     ],
     'hazelwood': [
         "Hazelwood is north county proper: the neighborhoods between Howdershell Road and Lindbergh, around Hazelwood Central and east toward the airport, with fenced yards built for dogs and the Florissant route next door. Riderwood and Lynn Haven are on our list, so your street probably is too.",
-        "Hazelwood is a Value-tier ZIP, which means the lowest price on our table, and the form below shows it for your yard in under a minute. Weekly is the plan most Hazelwood customers pick; every other week is there if the yard is small or the dog is."
+        "Hazelwood is on our Standard price list, and the form below shows the price for your yard in under a minute. Weekly is the plan most Hazelwood customers pick; every other week is there if the yard is small or the dog is."
     ],
     'maryland-heights': [
         "Maryland Heights sits where our St. Charles County route crosses the river into St. Louis County, so the streets off Dorsett Road, around Creve Coeur Lake Park and up toward Westport are passed twice a week on the way to somewhere else. Millwell Drive has been on the schedule for over a year.",
@@ -135,7 +135,7 @@ COPY = {
     ],
     'arnold': [
         "Arnold is the top of Jefferson County and the start of our I-55 route south: the neighborhoods off Jeffco Boulevard and Highway 141, around Arnold City Park and the Rec Center, and out Richardson Road. Imperial and Barnhart are the next stops, so Arnold is served weekly, not once in a while.",
-        "Arnold prices at our Core tier, a little under Standard, and the form below shows your number in under a minute for a yard up to a quarter acre. Haul-away is included on every visit, which matters when the nearest bin is a long driveway away."
+        "Arnold is on our Standard price list, and the form below shows your number in under a minute for a yard up to a quarter acre. Haul-away is included on every visit, which matters when the nearest bin is a long driveway away."
     ],
     'troy': [
         "Troy is the far north end of our routes, up Highway 61 past Moscow Mills, and we are there every week: Glen Court is on the schedule, and the subdivisions off Highway 47 and around the Lincoln County fairgrounds are the same trip. A Troy yard joins a route that already runs, which is what keeps the price the same as St. Peters.",
@@ -147,11 +147,11 @@ COPY = {
     ],
     'alton-il': [
         "Alton is the river town at the top of the Metro East, and our Madison County route runs up Route 3 and the Great River Road to get there: the streets above the riverfront, around Alton High and out toward Godfrey, plus Oakhurst and the neighborhoods behind it where we already have customers.",
-        "Alton is a Value-tier ZIP, the lowest price on our table, and the form below shows it for your yard instantly. Older houses here often mean older fences and gates; we latch every one and send a photo after every visit, so you never wonder whether the dog can get out."
+        "Alton is on our Standard price list, and the form below shows the price for your yard instantly. Older houses here often mean older fences and gates; we latch every one and send a photo after every visit, so you never wonder whether the dog can get out."
     ],
     'collinsville-il': [
         "Collinsville is the middle of our Metro East route, at the I-55 and I-70 split: the neighborhoods up the hill from Route 159, around Woodland Park and Collinsville High, with Maryville and Caseyville a few minutes either side. We pass the catsup bottle most weeks.",
-        "Collinsville prices at our Core tier, a little under Standard, and the form below shows your number in under a minute for a yard up to a quarter acre. Weekly is the plan most Collinsville customers choose; every other week is there for a smaller yard."
+        "Collinsville is on our Standard price list, and the form below shows your number in under a minute for a yard up to a quarter acre. Weekly is the plan most Collinsville customers choose; every other week is there for a smaller yard."
     ],
     'ofallon-il': [
         "O'Fallon, Illinois is the biggest town on our St. Clair County route and the one we reach first off I-64: the subdivisions off Route 50 and Green Mount Road, around O'Fallon Township High and Family Sports Park, with Shiloh sharing the ZIP and Scott Air Force Base families a few minutes east.",
@@ -514,8 +514,8 @@ def hub_page():
             if len(blurb) > 190: blurb = blurb[:187].rsplit(' ', 1)[0] + '&hellip;'
             body.append('<div class="rev"><p><a href="/%s/"><strong>%s, %s</strong></a> &mdash; %s</p></div>' % (slug, name, state, blurb))
     body.append('<h2>Every ZIP code we serve</h2>')
-    body.append('<p class="lead">Type any of these into the <a href="/#quote">quote form</a> and you will see your price on the spot, Missouri or Illinois. A ZIP that is not listed is still in our area if it starts 630, 631, 633, 620 or 622 - it is simply priced at the Value rate until it is placed.</p>')
-    for key in ('Value', 'Core', 'Standard', 'Premium'):
+    body.append('<p class="lead">Type any of these into the <a href="/#quote">quote form</a> and you will see your price on the spot, Missouri or Illinois. A ZIP that is not listed is still in our area if it starts 630, 631, 633, 620 or 622 - it is priced at the Premium rate until it is placed.</p>')
+    for key in ('Standard', 'Premium'):
         if tiers.get(key):
             body.append('<h3>%s tier</h3><p class="zips">%s</p>' % (key, ' '.join('<code>%s</code>' % z for z in tiers[key])))
     if tiers.get('Illinois'):

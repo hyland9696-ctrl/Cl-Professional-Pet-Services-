@@ -28,7 +28,8 @@ const { P, quote, tier, onetime, inArea } = sandbox.out;
 /* A Missouri ZIP for each tier. Missouri deliberately: Illinois no longer
    gets a table price at all, so an Illinois ZIP as a stand-in would make
    every cell in its tier read blank. */
-const REP = { Value: '63031', Core: '63010', Standard: '63376', Premium: '63017' };
+/* Two price levels only since 29 Dec 2026: Value and Core are gone. */
+const REP = { Standard: '63376', Premium: '63017' };
 const isIL = z => (P.manualPrefixes || []).indexOf(String(z).slice(0, 3)) >= 0;
 
 Object.keys(REP).forEach(t => {
@@ -39,8 +40,6 @@ Object.keys(REP).forEach(t => {
 /* ---- every recurring price, $/month, 1 to 4 dogs ---- */
 const TABLE = {
   // every other week: base x tier x 0.82, no floor (the 2-8 Sep 2026 rule, back on 9 Nov 2026)
-  Value:    { weekly: [77, 82, 87, 93],    biweekly: [63, 67, 72, 76],   twiceweekly: [139, 148, 157, 167] },
-  Core:     { weekly: [81, 86, 92, 98],    biweekly: [66, 71, 76, 80],   twiceweekly: [146, 155, 166, 176] },
   Standard: { weekly: [85, 91, 97, 103],   biweekly: [70, 75, 80, 84],   twiceweekly: [153, 164, 175, 185] },
   Premium:  { weekly: [94, 100, 107, 113], biweekly: [77, 82, 87, 93],   twiceweekly: [169, 180, 193, 203] },
 };
@@ -56,14 +55,15 @@ Object.keys(TABLE).forEach(t => {
     });
   });
 });
-ok('all ' + cells + ' recurring prices are what the price sheet says', bad === 0 && cells === 48);
+ok('all ' + cells + ' recurring prices are what the price sheet says', bad === 0 && cells === 24);
 
 /* ---- the rules those numbers are built from ---- */
 ok('the Standard weekly base is untouched',
    [1,2,3,4].map(d => P.base[d]).join() === '85,91,97,103', JSON.stringify(P.base));
-ok('the tier multipliers are untouched',
-   P.tiers.Value === 0.90 && P.tiers.Core === 0.95 &&
-   P.tiers.Standard === 1.00 && P.tiers.Premium === 1.10, JSON.stringify(P.tiers));
+ok('two price levels only: Standard x1.00 and Premium x1.10 (Jesse, 29 Dec 2026)',
+   Object.keys(P.tiers).sort().join() === 'Premium,Standard' && P.tiers.Standard === 1.00 && P.tiers.Premium === 1.10, JSON.stringify(P.tiers));
+ok('no ZIP is left on Value or Core, and every ZIP that was is Standard', Object.keys(P.zips).every(z => P.zips[z] === 'Standard' || P.zips[z] === 'Premium') && ['63031','63033','63010','62002','63357','63019','63343'].every(z => P.zips[z] === 'Standard'));
+ok('the old Value and Core areas quote the Standard price: weekly $85, every other week $70 for one dog', quote({zip:'63031',dogs:1,freq:'weekly'}).service === 85 && quote({zip:'63010',dogs:1,freq:'weekly'}).service === 85 && quote({zip:'63031',dogs:1,freq:'biweekly'}).service === 70);
 ok('every other week is base x tier x 0.82, rounded, every tier, every dog count (the 2-8 Sep rule, back 9 Nov)',
    Object.keys(REP).every(t => [1,2,3,4].every(d =>
      quote({zip:REP[t],dogs:d,freq:'biweekly'}).service ===
@@ -74,10 +74,10 @@ ok('the Standard every-other-week prices are the Sep 2-8 ones: $70, $75, $80, $8
 ok('every other week is under weekly again, every tier, every dog count',
    Object.keys(REP).every(t => [1,2,3,4].every(d =>
      quote({zip:REP[t],dogs:d,freq:'biweekly'}).service < quote({zip:REP[t],dogs:d,freq:'weekly'}).service)));
-ok('weekly and twice a week never go below the floor of $' + P.minRecurring + '; every other week is exempt (Value, 1 dog: $63)',
+ok('weekly and twice a week never go below the floor of $' + P.minRecurring + '; every other week is exempt (Standard, 1 dog: $70)',
    Object.keys(REP).every(t => ['weekly','twiceweekly'].every(f =>
      [1,2,3,4].every(d => quote({zip:REP[t],dogs:d,freq:f}).service >= P.minRecurring))) &&
-   quote({zip:REP.Value,dogs:1,freq:'biweekly'}).service === 63);
+   quote({zip:REP.Standard,dogs:1,freq:'biweekly'}).service === 70);
 ok('the change is in the price log, dated', P.changes.some(c => c.date === '2026-11-09' && /0\.82/.test(c.what)));
 
 /* ---- one-time cleanups: flat, by time, no tier ---- */
@@ -115,7 +115,7 @@ ok('the retired monthly plan never guesses a number',
 /* Illinois was hand-priced from Sep to Oct 2026; it prices off the table
    now, and the hand-quote path is kept for the day it is wanted again. */
 ok('no ZIP prefix is hand-priced at the moment', (P.manualPrefixes || []).length === 0, JSON.stringify(P.manualPrefixes));
-[['62234', 'Core', 81], ['62025', 'Premium', 94], ['62002', 'Value', 77], ['62220', 'Core', 81], ['62298', 'Standard', 85], ['62281', 'Premium', 94]].forEach(([z, tier, price]) => {
+[['62234', 'Standard', 85], ['62025', 'Premium', 94], ['62002', 'Standard', 85], ['62220', 'Standard', 85], ['62298', 'Standard', 85], ['62281', 'Premium', 94]].forEach(([z, tier, price]) => {
   const r = quote({ zip: z, dogs: 1, freq: 'weekly' });
   ok(z + ' (Illinois) is ' + tier + ' and prices at $' + price, r.manual === false && r.tier === tier && r.service === price, JSON.stringify([r.tier, r.service]));
   ok(z + ' is inside the service area', inArea(z) === true);
@@ -131,9 +131,7 @@ const MUST = ['63012','63052','63019','63070','63050','63020','63025','63088','6
               '62281','62097','62067','62024','62018','62243','62258','62260','62221','62208','62226','62232','62239','62206','62298','62295','62236'];
 ok('every ZIP in the new counties is placed on purpose', MUST.every(z => P.zips[z]), MUST.filter(z => !P.zips[z]).join(' '));
 ok('the far-out St. Charles towns are Premium for the drive', ['63348','63385','63304'].every(z => P.zips[z] === 'Premium'));
-ok('Lincoln County follows the income data: Troy, Moscow Mills, Winfield Standard; the rural rest Core',
-   ['63379','63362','63389','63369'].every(z => P.zips[z] === 'Standard') && ['63343','63347','63349','63377'].every(z => P.zips[z] === 'Core'));
-ok('Warren rural sits at Value', P.zips['63357'] === 'Value');
+ok('Lincoln County and rural Warren are all Standard now', ['63379','63362','63389','63369','63343','63347','63349','63377','63357'].every(z => P.zips[z] === 'Standard'));
 
 /* ---- ZIP decisions that were made deliberately and must not drift ----
    Each of these breaks the pattern around it for a recorded reason. The
@@ -146,13 +144,13 @@ ok('Warren rural sits at Value', P.zips['63357'] === 'Value');
  ['63141', 'Premium', 'Creve Coeur, $133k'],
  ['63146', 'Standard', 'Creve Coeur west, $84k - NOT the same place as 63141'],
  ['63127', 'Premium', 'Sunset Hills - just under the income line, priced up on purpose'],
- ['63069', 'Value',   'Franklin County, moved down from Standard on request'],
- ['63084', 'Value',   'Franklin County'],
- ['63090', 'Value',   'Franklin County'],
+ ['63069', 'Standard', 'Franklin County: was Value until the two-level change'],
+ ['63084', 'Standard', 'Franklin County'],
+ ['63090', 'Standard', 'Franklin County'],
 ].forEach(([z, t, why]) => ok(z + ' is still ' + t + ' (' + why + ')', tier(z) === t, tier(z)));
 
-ok('an unlisted Missouri ZIP falls to Value, the floor',
-   tier('63999') === 'Value', tier('63999'));
+ok('an unlisted ZIP is Premium until it is placed (Jesse, 29 Dec 2026)',
+   tier('63999') === 'Premium' && quote({zip:'63999',dogs:1,freq:'weekly'}).service === 94, tier('63999'));
 ok('a ZIP outside our route prefixes is out of area', inArea('33101') === false);
 
 /* The Terms must say what the quote charges. The waiver ended 2026-11-19 and
@@ -181,7 +179,7 @@ ok('a ZIP outside our route prefixes is out of area', inArea('33101') === false)
     if (inSheet !== inList) bad.push(tier + ' ZIP list differs');
   }
   ok('the office price sheet shows the same prices and the same ZIP tiers as the price list (run tools/pricing-sheet.py after a change)', bad.length === 0, bad.join(' | '));
-  ok('Crystal City is in the Value tier', tier('63019') === 'Value' && quote({ zip: '63019', dogs: 3, freq: 'weekly', deo: 'none' }).total === 87);
+  ok('Crystal City is Standard', tier('63019') === 'Standard' && quote({ zip: '63019', dogs: 3, freq: 'weekly', deo: 'none' }).total === 97);
 }
 /* Every ZIP we price can be placed on the tracker's route map. Dittmer had a
    price and no map point, so its card showed no best day at all. */

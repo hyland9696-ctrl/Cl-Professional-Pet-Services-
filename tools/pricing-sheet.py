@@ -11,14 +11,14 @@ const P=w.P, rep={}; Object.keys(P.zips).forEach(z=>{ if(!rep[P.zips[z]]) rep[P.
 const out={zips:P.zips, tiers:P.tiers, eow:P.eowFactor, prices:{}};
 Object.keys(P.tiers).forEach(t=>{ out.prices[t]={}; ['twiceweekly','weekly','biweekly'].forEach(f=>{ out.prices[t][f]=[1,2,3,4].map(d=>w.q({zip:rep[t],dogs:d,freq:f,deo:'none'}).total); }); });
 out.base=[1,2,3,4].map(d=>w.q({zip:rep.Standard,dogs:d,freq:'weekly',deo:'none'}).total);
-out.ex=w.q({zip:'63031',dogs:3,freq:'biweekly',deo:'none'}).total; out.exTier=P.zips['63031']||'Value';
+out.ex=w.q({zip:'63031',dogs:3,freq:'biweekly',deo:'none'}).total; out.exTier=P.zips['63031']||'Premium';
 console.log(JSON.stringify(out));
 """
 D = json.loads(subprocess.run(['node', '-e', NODE, str(root / 'pricing.js')], capture_output=True, text=True, check=True).stdout)
 p = root / 'brand' / 'pricing.html'; t = p.read_text()
 
 def row(label, nums): return '<tr><th scope="row">' + label + '</th>' + ''.join('<td><strong>$%d</strong></td>' % n for n in nums) + '</tr>'
-for tier in ['Value', 'Core', 'Standard', 'Premium']:
+for tier in ['Standard', 'Premium']:
     pat = re.compile(r'(<h3 style="font-size:15px;margin:16px 0 5px;">' + tier + r' <span class="mult">[^<]*</span></h3><table><thead>.*?</thead><tbody>).*?(</tbody></table>)', re.S)
     body = row('Twice a week', D['prices'][tier]['twiceweekly']) + row('Weekly', D['prices'][tier]['weekly']) + row('Every other week', D['prices'][tier]['biweekly'])
     t, n = pat.subn(lambda m: m.group(1) + body + m.group(2), t, count=1); assert n == 1, tier
@@ -33,7 +33,7 @@ t, n = re.subn(r'<li><strong>3 dogs, every other week, ZIP 63031</strong>.*?</li
 by = {}
 for z, tier in D['zips'].items(): by.setdefault(tier, []).append(z)
 spans = lambda zs: ''.join('<span class="zip">%s</span>' % z for z in sorted(zs))
-for tier in ['Value', 'Core', 'Standard', 'Premium']:
+for tier in ['Standard', 'Premium']:
     zs = by.get(tier, []); mo = [z for z in zs if z.startswith('63')]; il = [z for z in zs if z.startswith('62')]
     pat = re.compile(r'(<div class="tierhead[^"]*"><h3>' + tier + r' <span class="mult">[^<]*</span></h3><span class="cnt">)\d+( ZIPs</span></div><p class="tnote">.*?</p>).*?(?=<div class="tierhead|<div class="foot|<p class="where|<h2|<div class="note)', re.S)
     block = ('<p class="tnote" style="margin-top:6px;"><strong>Missouri</strong></p><div class="zips">' + spans(mo) + '</div>' if mo else '') + \

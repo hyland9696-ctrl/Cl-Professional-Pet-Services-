@@ -68,7 +68,7 @@ const ago = (h) => new Date(NOW.getTime() - h * 3600000).toISOString();
     // Illinois prices off the table now: Alton is Value
     await p.selectOption('#m-dogs', '2'); await p.fill('#m-zip', '62002');
     await p.click('button:has-text("Recalculate price")'); await p.waitForTimeout(200);
-    ok('an Illinois ZIP gets a table price now (Alton, Value, 2 dogs: $82)', (await p.inputValue('#m-price')) === '$82/mo', await p.inputValue('#m-price'));
+    ok('an Illinois ZIP gets a table price now (Alton, Standard, 2 dogs: $91)', (await p.inputValue('#m-price')) === '$91/mo', await p.inputValue('#m-price'));
     await p.click('#m-savebtn'); await p.waitForTimeout(300);
 
     /* ---- the not-called clock ---- */
