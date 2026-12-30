@@ -352,30 +352,42 @@ function pushLead_(l) {
    off. The website's own email for a quote request and for a start is the
    one email each; the phones still get their push. */
 var LEAD_EMAILS = false;
+/* The office's email for a new lead, sent from here (30 Dec 2026). It used
+   to be sent by FormSubmit from the customer's own browser, apart from the
+   tracker save, and three of ten in two days never arrived: the Facebook
+   in-app browser blocks it, or the page closes first, and nothing retried.
+   Now the script that saves the lead sends the email, from the office
+   mailbox, to both inboxes, and tells the website it has, so the website
+   sends none of its own. Corey's rule stands: one email for a quote request
+   and one when they want to start, and nothing else. Returns true when an
+   email went. */
 function notifyLead_(l) {
-  if (!LEAD_EMAILS) return;
   var t = String(l.type || '');
+  if (!LEAD_EMAILS && t !== 'ENQUIRY' && t !== 'ACTIVATE') return false;
+  // only the quote form asks for this email (mail: 1). The gift page, the litter box page and the other forms still send their own, and would double it.
+  if (!LEAD_EMAILS && !l.mail) return false;
+  if (/\[TM:1\]/.test(String(l.crmnotes || ''))) return false;   // a test from a team phone
   // Analytics pings, no email. OUTAREA fires every time somebody types a ZIP
   // we do not cover, so mailing it would bury the real leads.
-  if (t === 'VIEW' || t === 'QVIEW' || t === 'OUTAREA') return;
+  if (t === 'VIEW' || t === 'QVIEW' || t === 'OUTAREA') return false;
   // A re-write of a row we have already been told about: somebody changing
   // their answers before accepting, or an edit saved in the tracker. The row
   // still has to be written so the sheet stays current, but mailing it again
   // means one undecided customer fills the inbox on their own.
-  if (l.silent) return;
+  if (l.silent) return false;
   // Belt and braces: whatever asked for this email, the same lead's same
   // kind of email goes out at most once every six hours. A customer who
   // reloads the quote page four times is one lead, not four.
   try {
     var cache = CacheService.getScriptCache(), nk = 'ntf_' + String(l.id || '') + '_' + t;
-    if (l.id && cache.get(nk)) return;
+    if (l.id && cache.get(nk)) return false;
     if (l.id) cache.put(nk, '1', 6 * 3600);
     // and never more than sixty lead emails in an hour, whoever is posting:
     // past that it is a flood, and the daily mail quota is what keeps the
     // real ones arriving
     var hk = 'ntf_h' + Math.floor(Date.now() / 3600000), hn = parseInt(cache.get(hk) || '0', 10) + 1;
     cache.put(hk, String(hn), 7200);
-    if (hn > 60) return;
+    if (hn > 60) return false;
   } catch (e) {}
   var subject, intro;
   if (t === 'AUTH') {
@@ -389,10 +401,10 @@ function notifyLead_(l) {
     intro = 'Somebody outside our routes asked us to come to them. They were promised a personal call back, ' +
             'so ring them even if the answer is not yet. Their ZIP and what they told us is below.';
   } else if (t === 'ACTIVATE') {
-    subject = '\ud83d\udd25 NEW LEAD (wants to start!): ' + (l.name || '') + (l.price ? ' - ' + String(l.price).split(',')[0] : '');
+    subject = '\u2705 ACTIVATE SERVICE: ' + (l.name || '') + (l.price ? ' at ' + String(l.price).split(',')[0] : '');
     intro = 'This lead activated through the website quote wizard and accepted the Terms of Service.';
   } else if (t === 'ENQUIRY') {
-    subject = '\ud83d\udcdd QUOTE REQUEST: ' + (l.name || '') + (l.price ? ' - ' + String(l.price).split(',')[0] : '');
+    subject = '\ud83d\udcdd NEW QUOTE REQUEST: ' + (l.name || '') + (l.price ? ' at ' + String(l.price).split(',')[0] : '');
     intro = 'Somebody filled in the quote form and has just been shown this price. They have NOT answered yet - ' +
             'a second email follows if they accept or decline. Their details are real either way, so this is worth ' +
             'a call even if nothing else arrives.';
@@ -419,9 +431,11 @@ function notifyLead_(l) {
   // personal Gmail. The sender NAME is ours to set, so the inbox reads
   // "CLPPS Lead Tracker" rather than somebody's address, and Reply goes to
   // the customer.
-  var mail = { to: NOTIFY_TO, cc: NOTIFY_CC, subject: subject, body: lines.join('\n'), name: 'CLPPS Lead Tracker' };
+  var to = NOTIFY_CC + (NOTIFY_TO && NOTIFY_TO !== NOTIFY_CC ? ',' + NOTIFY_TO : '');
+  var mail = { to: to, subject: subject, body: lines.join('\n'), name: (l.name ? String(l.name) + ' via ' : '') + 'CLPPS website' };
   if (l.email && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(l.email))) mail.replyTo = String(l.email);
-  MailApp.sendEmail(mail);
+  sendOfficeMail_(mail);
+  return true;
 }
 
 /* The newest row the sheet holds for an id, as an object, or null. Newest
@@ -827,7 +841,7 @@ function doPost(e) {
       if (h === 'created' && !l.created) return new Date().toISOString();
       return safeCell_(l[h]);
     }));
-    try { notifyLead_(l); } catch (e) {}
+    var mailed = false; if (!trusted) { try { mailed = notifyLead_(l) === true; } catch (e) {} }
     try { pushLead_(l); } catch (e) {}
     var giftMail = false; try { giftMail = giftConfirm_(l); } catch (e5) {}
     // a yes to a quote: the two steps before the first visit, in writing, from our own mailbox
@@ -840,7 +854,8 @@ function doPost(e) {
     if ((t0 === 'ACTIVATE' || t0 === 'AUTH') && cfg_('sg_auto_create') === 'on' && autoCreateOk_()) {
       try { sgCreate_(t0 === 'AUTH' ? String(l.zip || '') : String(l.id || ''), false); } catch (e4) {}
     }
-    return json_(giftMail ? {ok:true, confirmed:true} : {ok:true});
+    var ans = { ok:true }; if (giftMail) ans.confirmed = true; if (mailed) ans.mailed = true;   // mailed: the office has its email, so the website sends none
+    return json_(ans);
   }
 
   if (body.action === 'quota') {

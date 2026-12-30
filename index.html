@@ -1804,6 +1804,7 @@
       // it. Without this, one person toggling between weekly and every other
       // week mails the office once per tap.
       silent: silent ? 1 : 0,
+      mail: (kind === 'ENQUIRY' || kind === 'ACTIVATE') ? 1 : 0,   // ask the script to email the office; it answers "mailed" when it has
       created: new Date().toISOString(),
       // [QA:] is the answer to the quote: w = still waiting on them,
       // a = accepted, d = declined. The tracker chases w and offers to
@@ -2003,11 +2004,17 @@
     // row per id, so the sheet always reflects the price they were actually
     // last shown. The EMAIL only goes once, or toggling between weekly and
     // every-other-week would mail the office on every tap.
-    crmCapture(qCrmRow('ENQUIRY', p, '', qEnquiry.filed));
+    var enqSaved = crmCapture(qCrmRow('ENQUIRY', p, '', qEnquiry.filed));
     if (!qEnquiry.filed){
       qEnquiry.filed = true;
+      /* The office's email for this quote comes from our own script, which
+         says "mailed" in its answer when it has sent one. Only if it has not
+         (it is slow, down, or an older copy) does FormSubmit send it, so the
+         office gets exactly one. FormSubmit alone lost three in ten. */
+      var enqPayload = qPayload('ENQUIRY', p, ''), enqAds = function(){ if (window.clppsAds) clppsAds('quote'); };
       // Google Ads "Quote Lead": only once the details have really been sent on
-      qMail(qPayload('ENQUIRY', p, ''), function(){ if (window.clppsAds) clppsAds('quote'); }, function(){});
+      (enqSaved && enqSaved.then ? Promise.race([enqSaved, new Promise(function(r){ setTimeout(function(){ r(null); }, 6000); })]) : Promise.resolve(null))
+        .then(function(res){ if (res && res.mailed) enqAds(); else qMail(enqPayload, enqAds, function(){}); });
       /* The moment they hand over a name and phone. Meta's Lead event is
          kept for a confirmed activation, which is right but rare - too rare
          for an ad set to learn from. CompleteRegistration is the standard
@@ -2069,13 +2076,14 @@
        sent one, FormSubmit sends none, so nobody gets two. If the script is
        slow or the office mailbox is off, FormSubmit's note still goes. */
     var waitFor = accept && filed && filed.then ? Promise.race([filed, new Promise(function(r){ setTimeout(function(){ r(null); }, 4000); })]) : Promise.resolve(null);
-    waitFor.then(function(res){ if (res && res.confirmed){ delete payload._autoresponse; payload.Confirmation = 'emailed from info@ by the tracker'; } qSend(); });
+    var officeMailed = false;   // the script emailed the office AND the customer: FormSubmit has nothing left to send
+    waitFor.then(function(res){ if (res && res.confirmed){ delete payload._autoresponse; payload.Confirmation = 'emailed from info@ by the tracker'; officeMailed = !!res.mailed; } qSend(); });
     function qSend(){
     /* Corey: "the Gmail email need to only get emails when someone first signs
        up and when they want to start and that's it." A no is on the tracker
        card and the phones already; its thank-you note comes from the office
        mailbox, sent by the script. So a no sends no office email. */
-    (accept ? qMail : function(pl, ok){ ok(); })(payload, function(){
+    (accept && !officeMailed ? qMail : function(pl, ok){ ok(); })(payload, function(){
       if (accept){
         // Meta's Lead event means one thing only: a confirmed activation.
         if (!leadTracked){
