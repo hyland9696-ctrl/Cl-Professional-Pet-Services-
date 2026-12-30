@@ -107,7 +107,7 @@ var DEAL = (function(){ var m = location.pathname.match(/\/gift\/([a-z0-9-]+)\/?
       <label class="pick on" id="pk-year"><input type="radio" name="kind" value="year" checked onchange="gPick('year')">
         <span class="tag" id="year-tag">CYBER MONDAY</span><b>A full year of scooping: 12 months, pay for 11</b><span>The 12th month is free, and the $40 initial clean fee is waived. Price locked for the year.</span></label>
       <label class="pick" id="pk-cert"><input type="radio" name="kind" value="cert" onchange="gPick('cert')">
-        <b>A gift certificate, from $75</b><span>$75 covers a one-time yard cleanup. Larger amounts go toward any service. Emailed to you to print or forward.</span></label>
+        <b>A gift certificate, from $100</b><span>$100 covers a one-time yard cleanup. Larger amounts go toward any service. Emailed to you to print or forward.</span></label>
     </div>
 
     <div id="year-box">
@@ -127,7 +127,7 @@ var DEAL = (function(){ var m = location.pathname.match(/\/gift\/([a-z0-9-]+)\/?
     </div>
     <div id="cert-box" style="display:none;">
       <h2 style="margin-top:20px;">2. The amount</h2>
-      <div class="seg" id="g-amt"><button type="button" class="on" data-v="75">$75</button><button type="button" data-v="100">$100</button><button type="button" data-v="150">$150</button><button type="button" data-v="250">$250</button></div>
+      <div class="seg" id="g-amt"><button type="button" class="on" data-v="100">$100</button><button type="button" data-v="150">$150</button><button type="button" data-v="250">$250</button></div>
       <label class="f" for="g-zip2">ZIP code of the yard <span style="font-weight:400;color:#707070;">(so we know we can get there)</span></label>
       <input class="t" id="g-zip2" inputmode="numeric" maxlength="5" placeholder="e.g. 63376" oninput="gCalc()">
     </div>
@@ -203,7 +203,7 @@ var DEAL = (function(){ var m = location.pathname.match(/\/gift\/([a-z0-9-]+)\/?
               normal price.
      months / payFor   12 and 11 = "12 months, pay for 11". */
 var CRM = 'https://script.google.com/macros/s/AKfycbzyQ1guq2GPodjaO0fM-qeO5tez3irnCqYPZpUKnc5Ine3x4DhVhZz5WNcDmZgJzdEsKg/exec';
-var g = { kind: 'year', dogs: '1', freq: 'weekly', amt: '75', who: 'gift', term: String((DEAL.terms || [12])[0]) }, gSent = false;
+var g = { kind: 'year', dogs: '1', freq: 'weekly', amt: '100', who: 'gift', term: String((DEAL.terms || [12])[0]) }, gSent = false;
 function gMonths(){ return DEAL.terms ? parseInt(g.term, 10) : DEAL.months; }
 function gStretch(m){ return m === 12 ? 'a year' : m + ' months'; }
 function gCodeOk(){ return !!DEAL.code && dealOn() && String(($('g-code') || {}).value || '').trim().toUpperCase() === DEAL.code.word; }
@@ -240,7 +240,7 @@ function gOffer(){
 }
 function gCalc(){
   var o = gOffer(), s = $('g-sum'), plan = g.freq === 'weekly' ? 'weekly' : 'every-other-week';
-  if (o.cert) s.innerHTML = '<div class="big">' + money(o.pay) + '</div><div class="row"><span>Gift certificate</span><span>' + (o.pay === 75 ? 'covers a one-time cleanup' : 'toward any service') + '</span></div><div class="note">Never expires. Emailed to you once the invoice is paid.</div>';
+  if (o.cert) s.innerHTML = '<div class="big">' + money(o.pay) + '</div><div class="row"><span>Gift certificate</span><span>' + (o.pay === (window.CLPPS_PRICING && CLPPS_PRICING.onetime || 100) ? 'covers a one-time cleanup' : 'toward any service') + '</span></div><div class="note">Never expires. Emailed to you once the invoice is paid.</div>';
   else if (!o.ok && o.out) s.innerHTML = '<div style="font-weight:700;">We don&rsquo;t have a route in ' + o.zip + ' yet.</div><div class="note">Call or text (636) 375-4342 and we&rsquo;ll tell you if we can make it work.</div>';
   else if (!o.ok) s.innerHTML = '<div style="font-weight:700;">Enter the yard&rsquo;s ZIP code to see the price.</div>';
   else if (o.manual) s.innerHTML = '<div style="font-weight:700;">This one gets a price from us by hand (' + o.why + ').</div><div class="note">Send the order and we&rsquo;ll call with the price for ' + gStretch(gMonths()) + (dealOn() && !DEAL.terms ? ', with the 12th month free,' : '') + ' before any invoice goes out.</div>';
