@@ -2,8 +2,8 @@
    sky, falling confetti, a big gold 2027, and a dog in a party hat.
    Usage: node tools/make-newyear-hero.js <frames-dir>
    then:  python3 tools/frames-to-gif.py <frames-dir> email/newyear-2027.gif 150 64
-   The FIRST frame is a complete picture (title, the closed notice, where
-   Friday's visits go), because classic Outlook shows only that one. */
+   The FIRST frame is a complete picture (title, the thank-you, and that
+   the schedule does not change: Jesse works New Year's Day), because classic Outlook shows only that one. */
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
 const W = 600, H = 430, FRAMES = 20, SCALE = Number(process.env.HERO_SCALE || 1.1);
@@ -18,7 +18,7 @@ const HTML = `<!doctype html><html><head><meta charset="utf-8"><style>
   .small{font-size:9.5px;letter-spacing:.2em;font-weight:700;color:#FFE08A}
   .big{font-family:'Bitstream Charter','Caladea','DejaVu Serif',Georgia,serif;font-size:50px;font-style:italic;font-weight:700;line-height:1.05;margin-top:4px;text-shadow:0 3px 14px rgba(0,0,0,.6)}
   #yr{position:absolute;z-index:3;left:0;right:0;top:158px;text-align:center;font-weight:900;font-size:58px;letter-spacing:.06em;color:#FFD23F;text-shadow:0 0 18px rgba(255,210,63,.55),0 4px 0 #B8860B}
-  #pill{position:absolute;z-index:4;left:50%;top:230px;width:320px;margin-left:-160px;height:44px;border-radius:23px;background:#0F6E56;color:#fff;text-align:center;font-weight:900;font-size:19px;line-height:44px;box-shadow:0 5px 0 #0A4A3A,0 9px 18px rgba(0,0,0,.4);border:2px solid #FFD23F}
+  #pill{position:absolute;z-index:4;left:50%;top:230px;width:350px;margin-left:-175px;height:44px;border-radius:23px;background:#0F6E56;color:#fff;text-align:center;font-weight:900;font-size:19px;line-height:44px;box-shadow:0 5px 0 #0A4A3A,0 9px 18px rgba(0,0,0,.4);border:2px solid #FFD23F}
   #sub{position:absolute;z-index:4;left:0;right:0;top:288px;text-align:center;color:#F3F7FF;font-size:14px;font-weight:700}
   .ground{position:absolute;z-index:1;left:0;right:0;bottom:0;height:34px;background:#0C2A22;border-top:4px solid #145343}
   .d{position:absolute;z-index:2;border-radius:50%}
@@ -31,7 +31,7 @@ const HTML = `<!doctype html><html><head><meta charset="utf-8"><style>
   <div class="logo"><img src="${logo}"></div>
   <div class="txt"><div class="small">FROM ALL OF US AT CL PROFESSIONAL PET SERVICES</div><div class="big">Happy New Year</div></div>
   <div id="yr">2027</div>
-  <div id="pill">Closed Friday, January 1</div><div id="sub"></div><div id="fx"></div>
+  <div id="pill">Thank you for a wonderful 2026</div><div id="sub"></div><div id="fx"></div>
 <script>
   var W = ${W}, H = ${H}, F = ${FRAMES};
   var rnd = function(i, k){ var x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
@@ -64,7 +64,7 @@ const HTML = `<!doctype html><html><head><meta charset="utf-8"><style>
     h += '<div class="e" style="left:' + (gx - 150) + 'px;bottom:16px;font-size:28px">\\ud83e\\udd42</div><div class="e" style="left:' + (gx + 184) + 'px;bottom:16px;font-size:28px">\\ud83c\\udf88</div>';
     document.getElementById('fx').innerHTML = h;
     var half = Math.floor(f / (F / 2)) % 2;
-    document.getElementById('sub').textContent = half === 0 ? 'Friday visits move to Thursday or Saturday' : 'Thank you for a wonderful 2026 \\u2764\\ufe0f';
+    document.getElementById('sub').textContent = half === 0 ? 'No schedule changes: we are working New Year\\u2019s Day' : 'Here is to a clean yard in 2027 \\u2764\\ufe0f';
     document.getElementById('yr').style.transform = (f % 7 < 2) ? 'scale(1.06)' : 'none';
     document.getElementById('pill').style.transform = (f % 10 === 0) ? "scale(1.05)" : "none";
   };
