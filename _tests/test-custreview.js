@@ -24,7 +24,7 @@ const { ok, done } = reporter();
   ok('the owner has a Customer review button', await p.isVisible('#crBtn'));
   await p.click('#crBtn'); await p.waitForTimeout(800);
   const t = (await p.$eval('#crPanel', e => e.innerText)).replace(/\s+/g, ' ');
-  ok('hard to collect from: the active customer who owes and whose card is failing, with the amount, since when and the failed charges', /Hard to collect from \(1\)/.test(t) && /Owing Olive .* \$255 owed since Aug 1 · card declining since Dec 5 · 3 failed charges/.test(t), t.slice(0, 400));
+  ok('hard to collect from: the active customer who owes and whose card is failing, with the amount, since when and the failed charges', /Hard to collect from \(1\)/.test(t) && /Owing Olive .* \$255 owed since Aug 1(, 2026)? · card declining since Dec 5(, 2026)? · 3 failed charges/.test(t), t.slice(0, 400));
   ok('raise now: the $40 customer, from what to what', /Raise now \(1\)/.test(t) && /Cheap Carl .* \$40 now → \$85 \(\+\$45\/mo\)/.test(t), t);
   ok('raise later: a customer whose quote is still promised, with the date', /Raise later \(1\)/.test(t) && /Locked Lena .* \$50 now → \$85 \(\+\$35\/mo\) · price locked until Mar 14, 2030/.test(t), t);
   ok('a customer who is fine, and a former customer, are on neither list; what former customers owe is noted apart', !/Fine Fran/.test(t) && !/Gone Gus [A-Z]/.test(t) && /1 former customers still owe \$90/.test(t));
